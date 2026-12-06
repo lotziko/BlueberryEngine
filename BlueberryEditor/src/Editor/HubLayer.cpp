@@ -45,6 +45,11 @@ namespace Blueberry
 		ImGuiRenderer::Begin();
 		DrawHub();
 		ImGuiRenderer::End();
+		if (!m_Path.empty())
+		{
+			m_Callback(this, m_Path);
+			m_Path.clear();
+		}
 	}
 
 	void HubLayer::OnWindowResize(const WindowResizeEventArgs& args)
@@ -86,7 +91,7 @@ namespace Blueberry
 			bool clicked = ImGui::Selectable(info.path.c_str(), false, 0, size);
 			if (clicked)
 			{
-				m_Callback(this, info.wpath);
+				m_Path = info.wpath;
 			}
 			if (ImGui::BeginPopupContextItem())
 			{

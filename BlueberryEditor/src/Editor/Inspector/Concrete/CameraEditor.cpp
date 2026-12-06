@@ -74,12 +74,11 @@ namespace Blueberry
 			Camera* camera = static_cast<Camera*>(target);
 			Transform* transform = camera->GetTransform();
 
-			Matrix view = camera->GetInverseViewMatrix();
 			Matrix projection = camera->GetProjectionMatrix();
 			Frustum frustum;
 			frustum.CreateFromMatrix(frustum, projection);
-			frustum.Transform(frustum, view);
 
+			Gizmos::SetMatrix(transform->GetLocalToWorldMatrix());
 			Gizmos::DrawFrustum(frustum);
 		}
 	}

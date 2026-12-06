@@ -2,6 +2,7 @@
 
 #include "Blueberry\Graphics\GfxDevice.h"
 #include "Blueberry\Graphics\Texture2D.h"
+#include "Blueberry\Graphics\Mesh.h"
 #include "Blueberry\Core\ObjectDB.h"
 #include "Blueberry\Tools\FileHelper.h"
 #include "Blueberry\Threading\JobSystem.h"
@@ -9,21 +10,43 @@
 #include "Editor\Assets\AssetDB.h"
 #include "Editor\Assets\ThumbnailRenderer.h"
 #include "Editor\Assets\AssetImporter.h"
+#include "Editor\Assets\Importers\FolderImporter.h"
 #include "Editor\Path.h"
+
+#include <imgui\imgui_internal.h>
 
 namespace Blueberry
 {
-	Dictionary<ObjectId, Texture2D*> ThumbnailCache::s_Thumbnails = {};
+	Dictionary<ObjectId, ImAtlasIcon> ThumbnailCache::s_Thumbnails = {};
+	Dictionary<TypeId, ImAtlasIcon> ThumbnailCache::s_DefaultThumbnails = {};
 	HashSet<ObjectId> ThumbnailCache::s_InvalidAssets = {};
+	List<ImAtlasIcon> ThumbnailCache::s_EmptyThumbnails = {};
+	ImFontAtlas* ThumbnailCache::s_Atlas = nullptr;
 
 	#define THUMBNAIL_SIZE 128
 	#define THUMBNAIL_DATA_SIZE THUMBNAIL_SIZE * THUMBNAIL_SIZE * 4
+	#define REGISTER_ICON( objectType, path ) s_DefaultThumbnails.insert({ objectType, ImGui::LoadAtlasIcon(s_Atlas, path) });
 
-	Texture2D* ThumbnailCache::GetThumbnail(Object* asset)
+	void ThumbnailCache::Initialize()
+	{
+		s_Atlas = IM_NEW(ImFontAtlas)();
+		s_Atlas->Flags |= ImFontAtlasFlags_NoMouseCursors | ImFontAtlasFlags_NoBakedLines | ImFontAtlasFlags_NoBakedRoundCorners;
+		s_Atlas->TexMinWidth = 2048;
+		s_Atlas->TexMinHeight = 2048;
+		s_Atlas->TexPixelsUseColors = true;
+		s_Atlas->OwnerContext = ImGui::GetCurrentContext();
+		ImGui::RegisterFontAtlas(s_Atlas);
+
+		REGISTER_ICON(Object::Type, "assets/icons/FileIcon.png");
+		REGISTER_ICON(Mesh::Type, "assets/icons/FbxIcon.png");
+		REGISTER_ICON(FolderImporter::Type, "assets/icons/FolderIcon.png");
+	}
+
+	ImAtlasIcon ThumbnailCache::GetThumbnail(Object* asset)
 	{
 		if (asset == nullptr || !ObjectDB::HasGuid(asset))
 		{
-			return nullptr;
+			return GetDefaultThumbnail(asset);
 		}
 
 		// Return existing
@@ -34,21 +57,20 @@ namespace Blueberry
 		}
 
 		// Load and return existing
-		Texture2D* thumbnail = Load(asset);
-		if (thumbnail != nullptr)
+		ImAtlasIcon thumbnail;
+		if (Load(asset, thumbnail))
 		{
 			s_Thumbnails.insert_or_assign(asset->GetObjectId(), thumbnail);
 			return thumbnail;
 		}
 
 		// Draw and create new
-		thumbnail = DrawAndSave(asset);
-		if (thumbnail != nullptr)
+		if (DrawAndSave(asset, thumbnail))
 		{
 			s_Thumbnails.insert_or_assign(asset->GetObjectId(), thumbnail);
 			return thumbnail;
 		}
-		return nullptr;
+		return GetDefaultThumbnail(asset);
 	}
 
 	void ThumbnailCache::Release(Object* asset)
@@ -58,16 +80,16 @@ namespace Blueberry
 		auto it = s_Thumbnails.find(id);
 		if (it != s_Thumbnails.end())
 		{
-			Object::Destroy(it->second);	// TODO pool
+			s_EmptyThumbnails.push_back(it->second);
 			s_Thumbnails.erase(it);
 		}
 	}
 
-	Texture2D* ThumbnailCache::Load(Object* asset)
+	bool ThumbnailCache::Load(Object* asset, ImAtlasIcon& thumbnail)
 	{
 		if (s_InvalidAssets.count(asset->GetObjectId()) > 0)
 		{
-			return nullptr;
+			return false;
 		}
 
 		std::filesystem::path thumbnailPath = Path::GetThumbnailCachePath();
@@ -75,25 +97,34 @@ namespace Blueberry
 		thumbnailPath.append(pair.first.ToString().append(std::to_string(pair.second)));
 		if (!std::filesystem::exists(thumbnailPath))
 		{
-			return nullptr;
+			return false;
 		}
 		
-		Texture2D* thumbnail = Texture2D::Create(THUMBNAIL_SIZE, THUMBNAIL_SIZE);
-		thumbnail->SetState(ObjectState::Loading);
-		JobSystem::Execute([thumbnailPath, thumbnail]()
+		ObjectId id = asset->GetObjectId();
+		JobSystem::Execute([thumbnailPath, id]()
 		{
 			List<uint8_t> data = FileHelper::LoadBinary(StringHelper::ToString(thumbnailPath));
-			thumbnail->SetData(data.data(), data.size());
-			JobSystem::PostMain([thumbnail]()
+			JobSystem::PostMain([data, id]()
 			{
-				thumbnail->Apply();
-				thumbnail->SetState(ObjectState::Default);
+				ImAtlasIcon thumbnail;
+				if (s_EmptyThumbnails.empty())
+				{
+					thumbnail = ImGui::LoadAtlasIconFromMemory(s_Atlas, data.data(), THUMBNAIL_SIZE, THUMBNAIL_SIZE);
+				}
+				else
+				{
+					thumbnail = s_EmptyThumbnails.back();
+					ImGui::UpdateAtlasIcon(thumbnail, data.data());
+					s_EmptyThumbnails.pop_back();
+				}
+				s_Thumbnails.insert_or_assign(id, thumbnail);
 			});
 		});
-		return thumbnail;
+		thumbnail = GetDefaultThumbnail(asset);
+		return true;
 	}
 
-	void ThumbnailCache::Save(Object* asset, unsigned char* thumbnail)
+	void ThumbnailCache::Save(Object* asset, uint8_t* data)
 	{
 		s_InvalidAssets.erase(asset->GetObjectId());
 		std::filesystem::path thumbnailPath = Path::GetThumbnailCachePath();
@@ -103,10 +134,10 @@ namespace Blueberry
 			std::filesystem::create_directories(thumbnailPath);
 		}
 		thumbnailPath.append(pair.first.ToString().append(std::to_string(pair.second)));
-		FileHelper::Save(thumbnail, THUMBNAIL_DATA_SIZE, StringHelper::ToString(thumbnailPath));
+		FileHelper::Save(data, THUMBNAIL_DATA_SIZE, StringHelper::ToString(thumbnailPath));
 	}
 
-	Texture2D* ThumbnailCache::DrawAndSave(Object* asset)
+	bool ThumbnailCache::DrawAndSave(Object* asset, ImAtlasIcon& thumbnail)
 	{
 		if (ThumbnailRenderer::CanDraw(asset->GetType()))
 		{
@@ -121,15 +152,39 @@ namespace Blueberry
 					List<uint8_t> data(THUMBNAIL_DATA_SIZE);
 					if (ThumbnailRenderer::Draw(data.data(), THUMBNAIL_SIZE, asset))
 					{
-						Texture2D* thumbnail = Texture2D::Create(THUMBNAIL_SIZE, THUMBNAIL_SIZE);
-						thumbnail->SetData(data.data(), THUMBNAIL_DATA_SIZE);
-						thumbnail->Apply();
+						if (s_EmptyThumbnails.empty())
+						{
+							thumbnail = ImGui::LoadAtlasIconFromMemory(s_Atlas, data.data(), THUMBNAIL_SIZE, THUMBNAIL_SIZE);
+						}
+						else
+						{
+							thumbnail = s_EmptyThumbnails.back();
+							ImGui::UpdateAtlasIcon(thumbnail, data.data());
+							s_EmptyThumbnails.pop_back();
+						}
 						Save(asset, data.data());
-						return thumbnail;
+						return true;
 					}
 				}
 			}
 		}
-		return nullptr;
+		return false;
+	}
+
+	ImAtlasIcon ThumbnailCache::GetDefaultThumbnail(Object* asset)
+	{
+		if (asset == nullptr)
+		{
+			return s_DefaultThumbnails[Object::Type];
+		}
+		auto iconIt = s_DefaultThumbnails.find(asset->GetType());
+		if (iconIt != s_DefaultThumbnails.end())
+		{
+			return iconIt->second;
+		}
+		else
+		{
+			return s_DefaultThumbnails[Object::Type];
+		}
 	}
 }

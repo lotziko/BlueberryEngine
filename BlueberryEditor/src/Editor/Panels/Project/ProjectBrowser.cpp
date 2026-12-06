@@ -3,6 +3,7 @@
 #include "Editor\Path.h"
 #include "Editor\Assets\AssetImporter.h"
 #include "Editor\Assets\AssetDB.h"
+#include "Editor\Assets\EditorIcons.h"
 #include "Editor\EditorSceneManager.h"
 #include "Editor\Selection.h"
 #include "Editor\Prefabs\PrefabManager.h"
@@ -18,7 +19,6 @@
 #include "Blueberry\Events\WindowEvents.h"
 
 #include "Editor\Assets\ThumbnailCache.h"
-#include "Editor\Assets\IconDB.h"
 #include "Editor\Menu\EditorMenuManager.h"
 #include "Editor\Misc\ImGuiHelper.h"
 #include "Editor\Misc\PlatformHelper.h"
@@ -37,11 +37,7 @@ namespace Blueberry
 
 	ProjectBrowser::ProjectBrowser()
 	{
-		m_CurrentDirectory = Path::GetAssetsPath();
-
-		m_FolderIconSmall = static_cast<Texture*>(AssetLoader::Load("assets/icons/FolderIconSmall.png"));
-		m_FolderIconSmallOpened = static_cast<Texture*>(AssetLoader::Load("assets/icons/FolderIconSmallOpened.png"));
-		
+		m_CurrentDirectory = Path::GetAssetsPath();		
 		UpdateTree();
 		AssetDB::GetAssetDBRefreshed().AddCallback<ProjectBrowser, &ProjectBrowser::OnAssetDBRefresh>(this);
 		WindowEvents::GetWindowDroppedFiles().AddCallback<ProjectBrowser, &ProjectBrowser::OnWindowDropFiles>(this);
@@ -164,7 +160,7 @@ namespace Blueberry
 
 			ImGui::SameLine();
 			ImGui::SetCursorPosX(ImGui::GetCursorPosX() - 4);
-			ImGui::Image(reinterpret_cast<ImTextureID>((opened && hasChildren) ? m_FolderIconSmallOpened->GetHandle() : m_FolderIconSmall->GetHandle()), ImVec2(style.ProjectFolderIconSize, style.ProjectFolderIconSize));
+			ImGui::ImageIcon((opened && hasChildren) ? EditorIcons::GetFolderIconSmallOpened() : EditorIcons::GetFolderIconSmall(), ImVec2(style.ProjectFolderIconSize, style.ProjectFolderIconSize));
 			ImGui::SameLine();
 			ImGui::SetCursorPosX(ImGui::GetCursorPosX() - 4);
 			ImGui::Text(label);
@@ -255,12 +251,13 @@ namespace Blueberry
 		ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_MenuBarBg));
 		if (ImGui::BeginChild("Middle panel", ImVec2(size.x, size.y - style.ProjectTopPanelSize - style.ProjectBottomPanelSize - ImGui::GetStyle().ItemSpacing.y * 2)))
 		{
+			ImVec2 panelSize = ImVec2(size.x - ImGui::GetStyle().ScrollbarSize, size.y);
 			ImVec2 panelPos = ImGui::GetCursorPos();
-			uint32_t maxCells = static_cast<uint32_t>(floorf(size.x / (style.ProjectCellSize + style.ProjectSpaceBetweenCells)));
+			uint32_t maxCells = static_cast<uint32_t>(floorf(panelSize.x / (style.ProjectCellSize + style.ProjectSpaceBetweenCells)));
 			if (maxCells > 0)
 			{
 				ImVec2 scrollTarget;
-				float expandedSpaceBetweenCells = (size.x - (maxCells * style.ProjectCellSize)) / (maxCells + 1);
+				float expandedSpaceBetweenCells = (panelSize.x - (maxCells * style.ProjectCellSize)) / (maxCells + 1);
 				// Calculate expected size and items positions
 				Vector2 expectedCursorPos = Vector2::Zero;
 				uint32_t cellIndex = 0;
@@ -288,7 +285,7 @@ namespace Blueberry
 						}
 					}
 				}
-				ImGui::Dummy(ImVec2(size.x, expectedCursorPos.y + style.ProjectCellSize));
+				ImGui::Dummy(ImVec2(panelSize.x, expectedCursorPos.y + style.ProjectCellSize));
 				ImGui::SetCursorPos(panelPos);
 
 				// Scroll to item
@@ -350,7 +347,7 @@ namespace Blueberry
 					{
 						Vector2 position = asset.positions[0];
 						ImGui::SetCursorPos(ImVec2(position.x + style.ProjectCellSize, position.y + style.ProjectCellSize / 2 - style.ProjectExpandIconSize / 2));
-						ImGui::SetItemAllowOverlap();
+						ImGui::SetNextItemAllowOverlap();
 						ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_WindowBg));
 						ImGui::PushID(asset.objects[0]->GetObjectId());
 						if (ImGui::ArrowButtonEx("##Arrow", asset.expanded ? ImGuiDir_Left : ImGuiDir_Right, ImVec2(style.ProjectExpandIconSize, style.ProjectExpandIconSize)))
@@ -510,13 +507,14 @@ namespace Blueberry
 			iconObject = asset.objects[0].Get();
 		}
 
-		Texture* icon = ThumbnailCache::GetThumbnail(iconObject);
-		if (icon == nullptr || !icon->IsDefaultState())
+		bool isVisible = ImGui::IsItemVisible();
+		ImAtlasIcon thumbnail;
+		if (isVisible)
 		{
-			icon = IconDB::GetAssetIcon(iconObject);
+			thumbnail = ThumbnailCache::GetThumbnail(iconObject);
+			ImGui::AddImageIcon(ImGui::GetWindowDrawList(), thumbnail, ImVec2(screenPos.x + style.ProjectCellIconPadding, screenPos.y), ImVec2(screenPos.x + style.ProjectCellSize - style.ProjectCellIconPadding, screenPos.y + style.ProjectCellSize - style.ProjectCellIconPadding * 2));
 		}
-		ImGui::GetWindowDrawList()->AddImage(reinterpret_cast<ImTextureID>(icon->GetHandle()), ImVec2(screenPos.x + style.ProjectCellIconPadding, screenPos.y), ImVec2(screenPos.x + style.ProjectCellSize - style.ProjectCellIconPadding, screenPos.y + style.ProjectCellSize - style.ProjectCellIconPadding * 2));
-
+		
 		if (m_PingRequest == object && ImGui::IsRectVisible(screenPos, screenPos + ImVec2(style.ProjectCellSize, style.ProjectCellSize)))
 		{
 			if (m_PingStartTime < 0.0)
@@ -604,15 +602,19 @@ namespace Blueberry
 			if (ImGui::BeginDragDropSource())
 			{
 				ObjectId objectId = iconObject->GetObjectId();
-				float size = style.ProjectCellSize - style.ProjectCellIconPadding * 2;
+				float size = style.ProjectCellSize;// - style.ProjectCellIconPadding * 2;
 				ImGui::SetDragDropPayload("OBJECT_ID", &objectId, sizeof(ObjectId));
 				ImVec2 pos = ImGui::GetCursorScreenPos();
 				const char* text = object->GetName().c_str();
 				float textWidth = ImGui::CalcTextSize(text).x;
 				ImDrawList* drawList = ImGui::GetWindowDrawList();
-				ImGui::Dummy(ImVec2(size, size + ImGui::GetTextLineHeightWithSpacing()));
-				drawList->AddImage(reinterpret_cast<ImTextureID>(icon->GetHandle()), ImVec2(pos.x, pos.y), ImVec2(pos.x + size, pos.y + size));
-				drawList->AddText(pos + ImVec2(std::fmaxf((size - textWidth) * 0.5f, 0.0f), size + ImGui::GetStyle().ItemSpacing.y), ImGui::GetColorU32(ImGuiCol_Text), text);
+				ImGui::Dummy(ImVec2(size, size + 4));
+				if (!isVisible)
+				{
+					thumbnail = ThumbnailCache::GetThumbnail(iconObject);
+				}
+				ImGui::AddImageIcon(drawList, thumbnail, ImVec2(pos.x + style.ProjectCellIconPadding, pos.y), ImVec2(pos.x + size - style.ProjectCellIconPadding, pos.y + size - style.ProjectCellIconPadding * 2));
+				drawList->AddText(pos + ImVec2(std::fmaxf((size - textWidth) * 0.5f, 0.0f), size + ImGui::GetStyle().ItemSpacing.y - style.ProjectCellIconPadding * 2), ImGui::GetColorU32(ImGuiCol_Text), text);
 				ImGui::EndDragDropSource();
 			}
 		}

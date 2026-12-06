@@ -39,11 +39,11 @@ namespace Blueberry
 	OBJECT_DEFINITION(LightingData, Object)
 	{
 		DEFINE_PREFER_BINARY()
-		DEFINE_FIELD(LightingData, m_Lightmap, BindingType::ObjectPtr, FieldOptions().SetObjectType(&Texture2D::Type))
-		DEFINE_FIELD(LightingData, m_MeshRenderers, BindingType::DataList, FieldOptions().SetObjectType(&MeshRendererData::Type))
-		DEFINE_FIELD(LightingData, m_ReflectionProbes, BindingType::DataList, FieldOptions().SetObjectType(&ReflectionProbeData::Type))
-		DEFINE_FIELD(LightingData, m_ProbeVolumes, BindingType::DataList, FieldOptions().SetObjectType(&ProbeVolumeData::Type))
-		DEFINE_FIELD(LightingData, m_ChartOffsetScale, BindingType::Vector4List, FieldOptions())
+		DEFINE_FIELD(LightingData, m_Lightmap, BindingType::ObjectPtr, FieldOptions().SetObjectType(&Texture2D::Type).SetVisibility(VisibilityType::NonExposed))
+		DEFINE_FIELD(LightingData, m_MeshRenderers, BindingType::DataList, FieldOptions().SetObjectType(&MeshRendererData::Type).SetVisibility(VisibilityType::NonExposed))
+		DEFINE_FIELD(LightingData, m_ReflectionProbes, BindingType::DataList, FieldOptions().SetObjectType(&ReflectionProbeData::Type).SetVisibility(VisibilityType::NonExposed))
+		DEFINE_FIELD(LightingData, m_ProbeVolumes, BindingType::DataList, FieldOptions().SetObjectType(&ProbeVolumeData::Type).SetVisibility(VisibilityType::NonExposed))
+		DEFINE_FIELD(LightingData, m_ChartOffsetScale, BindingType::Vector4List, FieldOptions().SetVisibility(VisibilityType::NonExposed))
 	}
 
 	const GlobalObjectId& MeshRendererData::GetObjectId()

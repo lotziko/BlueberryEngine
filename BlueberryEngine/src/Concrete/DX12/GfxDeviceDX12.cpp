@@ -572,11 +572,6 @@ namespace Blueberry
 			m_CommandList->SetGraphicsRootDescriptorTable(6, m_SamplerRingHeap.GetGPU(offset));
 		}
 
-		if (renderState.pixelBindlessIndexesCount > 0)
-		{
-			m_CommandList->SetGraphicsRoot32BitConstants(7, renderState.pixelBindlessIndexesCount, renderState.bindlessIndexes, 0);
-		}
-		
 		if (operation.topology != m_Topology)
 		{
 			m_Topology = operation.topology;
@@ -1185,13 +1180,6 @@ namespace Blueberry
 			pixelSamplerParam.DescriptorTable.pDescriptorRanges = &samplerRange;
 			pixelSamplerParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
-			D3D12_ROOT_PARAMETER materialDataCBVParam = {};
-			materialDataCBVParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-			materialDataCBVParam.Constants.ShaderRegister = 0;
-			materialDataCBVParam.Constants.RegisterSpace = 1;
-			materialDataCBVParam.Constants.Num32BitValues = 16;
-			materialDataCBVParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-
 			D3D12_ROOT_PARAMETER params[] =
 			{
 				vertexCbvParam,
@@ -1200,8 +1188,7 @@ namespace Blueberry
 				vertexSrvParam,
 				pixelSrvParam,
 				vertexSamplerParam,
-				pixelSamplerParam,
-				materialDataCBVParam
+				pixelSamplerParam
 			};
 
 			D3D12_ROOT_SIGNATURE_DESC rootSignatureDesc = {};

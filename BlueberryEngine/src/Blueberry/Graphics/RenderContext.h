@@ -37,6 +37,7 @@ namespace Blueberry
 			DirectX::XMVECTOR planes[6];
 			List<ObjectId> renderers;
 			Matrix viewMatrix;
+			Vector3 viewVector;
 		};
 
 		Camera* camera;
@@ -79,14 +80,14 @@ namespace Blueberry
 	class RenderContext
 	{
 	public:
-		void Cull(Scene* scene, CameraData& cameraData, CullingResults& results);
-		void BindCamera(CullingResults& results, CameraData& cameraData);
-		void DrawSky(CullingResults& results);
-		void DrawShadows(CullingResults& results, ShadowDrawingSettings& shadowDrawingSettings);
-		void DrawRenderers(CullingResults& results, DrawingSettings& drawingSettings);
-		void DrawCanvases(CullingResults& results);
+		static void Cull(Scene* scene, CameraData& cameraData, CullingResults& results);
+		static void BindCamera(CullingResults& results, CameraData& cameraData);
+		static void DrawSky(CullingResults& results);
+		static void DrawShadows(CullingResults& results, ShadowDrawingSettings& shadowDrawingSettings);
+		static void DrawRenderers(CullingResults& results, DrawingSettings& drawingSettings);
+		static void DrawCanvases(CullingResults& results);
 
 	private:
-		static GfxBuffer* s_IndexBuffer;
+		static GfxBuffer* s_InstanceBuffer;
 	};
 }

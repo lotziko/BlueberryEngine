@@ -67,8 +67,5 @@ namespace Blueberry
 		const char* m_OpenedModalPopupId = nullptr;
 
 		float m_FoldersColumnWidth = 200;
-
-		Texture* m_FolderIconSmall;
-		Texture* m_FolderIconSmallOpened;
 	};
 }

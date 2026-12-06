@@ -3,6 +3,7 @@ Shader
 	Properties
 	{
 		TextureCube _BaseMap = "white"
+		Float _Exposure = 1.0
 	}
 	Pass
 	{
@@ -50,15 +51,21 @@ Shader
 			return output;
 		}
 
+		MATERIAL_BEGIN
+		FIELDS_BEGIN
+		FIELD_MATERIAL(float, _Exposure)
+		FIELDS_END
+		MATERIAL_END
+
 		TEXTURECUBE(_BaseMap);		SAMPLER(_BaseMap_Sampler);
 
 		Output SkyboxFragment(Varyings input)
 		{
 			Output output;
-			float4 color = SAMPLE_TEXTURECUBE(_BaseMap, _BaseMap_Sampler, input.texcoord); // TODO exposure property
+			float4 color = SAMPLE_TEXTURECUBE(_BaseMap, _BaseMap_Sampler, input.texcoord) * _Exposure;
 			output.color = ApplyVolumetricFog(color, input.positionCS.xy * CAMERA_SIZE_INV_SIZE.zw, 1);
 			output.depth = 1.0;
-			return output;
+			return output;//
 		}
 		HLSLEND
 	}

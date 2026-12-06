@@ -37,7 +37,7 @@ namespace Blueberry
 
 		static void Clear();
 		static void Insert(Light* light);
-		static void Draw(RenderContext& context, CullingResults& results);
+		static void Draw(CullingResults& results);
 		static const Vector2Int GetSize();
 
 		static GfxTexture* GetAtlasTexture();

@@ -35,6 +35,8 @@ namespace Blueberry
 		REGISTER_DATA_CLASS(RayTracingShaderData);
 		REGISTER_CLASS(RayTracingShader);
 		REGISTER_DATA_CLASS(TextureData);
+		REGISTER_DATA_CLASS(IntegerData);
+		REGISTER_DATA_CLASS(FloatData);
 		REGISTER_CLASS(Material);
 		REGISTER_CLASS(Font);
 	}

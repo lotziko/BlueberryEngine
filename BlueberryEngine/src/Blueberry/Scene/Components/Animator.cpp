@@ -277,6 +277,7 @@ namespace Blueberry
 		if (m_AnimationGraph.IsValid())
 		{
 			m_AnimationGraph->InitializeIfNeeded();
+			m_CurrentTransition = nullptr;
 			m_ActiveStates[0] = {};
 			m_ActiveStates[1] = {};
 			m_Bones.clear();

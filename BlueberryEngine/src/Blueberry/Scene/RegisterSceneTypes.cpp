@@ -12,6 +12,7 @@
 #include "Blueberry\Scene\Components\SpriteRenderer.h"
 #include "Blueberry\Scene\Components\MeshRenderer.h"
 #include "Blueberry\Scene\Components\SkinnedMeshRenderer.h"
+#include "Blueberry\Scene\Components\ParticleRenderer.h"
 #include "Blueberry\Scene\Components\SkyRenderer.h"
 #include "Blueberry\Scene\Components\Animator.h"
 #include "Blueberry\Scene\Components\Camera.h"
@@ -41,6 +42,10 @@ namespace Blueberry
 		REGISTER_CLASS(SpriteRenderer);
 		REGISTER_CLASS(MeshRenderer);
 		REGISTER_CLASS(SkinnedMeshRenderer);
+		REGISTER_DATA_CLASS(ParticleMainData);
+		REGISTER_DATA_CLASS(ParticleShapeData);
+		REGISTER_DATA_CLASS(ParticleEmissionData);
+		REGISTER_CLASS(ParticleRenderer);
 		REGISTER_CLASS(SkyRenderer);
 		REGISTER_CLASS(Animator);
 		REGISTER_CLASS(Camera);

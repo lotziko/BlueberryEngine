@@ -19,6 +19,7 @@ namespace Blueberry
 		static Matrix GetViewMatrix(Light* light, Transform* transform, uint8_t slice = 0);
 		static Matrix GetInverseViewMatrix(Light* light, Transform* transform, uint8_t slice = 0);
 		static Matrix GetProjectionMatrix(Light* light, float guardAngle = 0);
+		static Vector3 GetPointViewVector(uint8_t slice);
 		static Vector4 GetAttenuation(LightType type, float lightRange, float spotOuterAngle, float spotInnerAngle);
 	};
 }

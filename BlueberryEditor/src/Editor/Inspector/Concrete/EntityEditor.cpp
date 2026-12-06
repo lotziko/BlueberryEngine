@@ -27,47 +27,59 @@ namespace Blueberry
 		m_IsActiveProperty = m_SerializedObject->FindProperty("m_IsActive");
 		m_ComponentsProperty = m_SerializedObject->FindProperty("m_Components");
 		auto& targets = m_SerializedObject->GetTargets();
-		List<std::pair<size_t, List<Object*>>> components;
+
+		struct ComponentGroup
+		{
+			TypeId type;
+			uint32_t occurrence;
+			List<Object*> objects;
+		};
+
+		List<ComponentGroup> groups;
+		Dictionary<TypeId, uint32_t> occurrences;
+
 		for (Object* target : targets)
 		{
 			Entity* entity = static_cast<Entity*>(target);
+			occurrences.clear();
+
 			for (size_t i = 0; i < entity->GetComponentCount(); ++i)
 			{
 				Component* component = entity->GetComponentAt(i);
 				TypeId type = component->GetType();
-				bool foundPlace = false;
-				for (size_t j = 0; j < components.size(); ++j)
+
+				uint32_t occurrence = occurrences[type]++;
+				auto it = std::find_if(groups.begin(), groups.end(), [type, occurrence](const ComponentGroup& group) { return group.type == type && group.occurrence == occurrence; });
+				if (it != groups.end())
 				{
-					auto& pair = components[j];
-					if (pair.first == type)
-					{
-						pair.second.push_back(component);
-						foundPlace = true;
-						break;
-					}
+					it->objects.push_back(component);
 				}
-				if (!foundPlace)
+				else
 				{
-					List<Object*> list;
-					list.push_back(component);
-					components.push_back(std::make_pair(type, std::move(list)));
+					ComponentGroup group;
+					group.type = type;
+					group.occurrence = occurrence;
+					group.objects.push_back(component);
+					groups.push_back(std::move(group));
 				}
 			}
 		}
 
-		for (auto& pair : components)
+		for (auto& group : groups)
 		{
-			auto& list = pair.second;
-			if (list.size() == targets.size())
+			if (group.objects.size() != targets.size())
 			{
-				ObjectEditor* editor = ObjectEditor::GetEditor(list);
-				if (editor != nullptr)
-				{
-					Object* component = list[0];
-					m_ComponentsEditors.push_back({ component->GetObjectId(), component->GetType(), component->GetTypeName(), StringHelper::ToDisplayName(component->GetTypeName()), editor });
-				}
+				continue;
+			}
+
+			ObjectEditor* editor = ObjectEditor::GetEditor(group.objects);
+			if (editor != nullptr)
+			{
+				Object* component = group.objects[0];
+				m_ComponentsEditors.push_back({ component->GetObjectId(), component->GetType(), component->GetTypeName(), StringHelper::ToDisplayName(component->GetTypeName()), editor });
 			}
 		}
+
 		SceneEvents::GetEntityDestroyed().AddCallback<EntityEditor, &EntityEditor::OnEntityDestroy>(this);
 		SceneEvents::GetComponentCreated().AddCallback<EntityEditor, &EntityEditor::OnComponentCreate>(this);
 		SceneEvents::GetComponentDestroyed().AddCallback<EntityEditor, &EntityEditor::OnComponentDestroy>(this);

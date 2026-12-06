@@ -15,6 +15,9 @@ namespace Blueberry
 		DEFINE_FIELD(PropertyData, m_Type, BindingType::Enum, FieldOptions())
 		DEFINE_FIELD(PropertyData, m_DefaultTextureName, BindingType::String, FieldOptions())
 		DEFINE_FIELD(PropertyData, m_TextureDimension, BindingType::Enum, FieldOptions())
+		DEFINE_FIELD(PropertyData, m_DefaultIntegerValue, BindingType::Int, FieldOptions())
+		DEFINE_FIELD(PropertyData, m_DefaultVectorValue, BindingType::Vector4, FieldOptions())
+		DEFINE_FIELD(PropertyData, m_ShaderOverride, BindingType::Enum, FieldOptions())
 	}
 
 	DATA_DEFINITION(PassData)
@@ -25,6 +28,7 @@ namespace Blueberry
 		DEFINE_FIELD(PassData, m_SrcBlendAlpha, BindingType::Enum, FieldOptions())
 		DEFINE_FIELD(PassData, m_DstBlendColor, BindingType::Enum, FieldOptions())
 		DEFINE_FIELD(PassData, m_DstBlendAlpha, BindingType::Enum, FieldOptions())
+		DEFINE_FIELD(PassData, m_BlendOperation, BindingType::Enum, FieldOptions())
 		DEFINE_FIELD(PassData, m_ZTest, BindingType::Enum, FieldOptions())
 		DEFINE_FIELD(PassData, m_ZWrite, BindingType::Enum, FieldOptions())
 		DEFINE_FIELD(PassData, m_VertexKeywords, BindingType::StringList, FieldOptions())
@@ -106,6 +110,36 @@ namespace Blueberry
 		m_TextureDimension = dimension;
 	}
 
+	int32_t PropertyData::GetDefaultIntegerValue() const
+	{
+		return m_DefaultIntegerValue;
+	}
+
+	void PropertyData::SetDefaultIntegerValue(int32_t value)
+	{
+		m_DefaultIntegerValue = value;
+	}
+
+	float PropertyData::GetDefaultFloatValue() const
+	{
+		return m_DefaultVectorValue.x;
+	}
+
+	void PropertyData::SetDefaultFloatValue(float value)
+	{
+		m_DefaultVectorValue.x = value;
+	}
+
+	ShaderOverride PropertyData::GetShaderOverride() const
+	{
+		return m_ShaderOverride;
+	}
+
+	void PropertyData::SetShaderOverride(ShaderOverride shaderOverride)
+	{
+		m_ShaderOverride = shaderOverride;
+	}
+
 	const String& PassData::GetName() const
 	{
 		return m_Name;
@@ -179,6 +213,16 @@ namespace Blueberry
 	{
 		m_DstBlendColor = blendDstColor;
 		m_DstBlendAlpha = blendDstAlpha;
+	}
+
+	BlendOperation PassData::GetBlendOperation() const
+	{
+		return m_BlendOperation;
+	}
+
+	void PassData::SetBlendOperation(BlendOperation blendOperation)
+	{
+		m_BlendOperation = blendOperation;
 	}
 
 	ZTest PassData::GetZTest() const
@@ -257,6 +301,15 @@ namespace Blueberry
 		{
 			pass.CalculateNameHash();
 		}
+		m_Overrides.clear();
+		for (auto& property : m_Properties)
+		{
+			ShaderOverride override = property.GetShaderOverride();
+			if (override != ShaderOverride::None)
+			{
+				m_Overrides.push_back({ TO_HASH(property.GetName()), override });
+			}
+		}
 	}
 
 	const PassData& ShaderData::GetPass(size_t index) const
@@ -291,9 +344,34 @@ namespace Blueberry
 		return m_Properties;
 	}
 
+	PropertyData& ShaderData::GetProperty(const String& name)
+	{
+		for (auto& property : m_Properties)
+		{
+			if (property.GetName() == name)
+			{
+				return property;
+			}
+		}
+		BB_ERROR("Property " << name << " was not found.")
+		return PropertyData();
+	}
+
 	void ShaderData::SetProperties(const List<PropertyData>& properties)
 	{
 		m_Properties = properties;
+	}
+
+	ShaderOverride ShaderData::GetOverride(size_t id)
+	{
+		for (auto& pair : m_Overrides)
+		{
+			if (pair.first == id)
+			{
+				return pair.second;
+			}
+		}
+		return ShaderOverride::None;
 	}
 
 	Shader::~Shader()
@@ -457,6 +535,11 @@ namespace Blueberry
 
 		auto& offsets = m_PassesOffsets[index];
 		return { m_VertexShaders[std::get<0>(offsets) + vertexKeywordFlags], m_GeometryShaders[std::get<1>(offsets)], m_FragmentShaders[std::get<2>(offsets) + fragmentKeywordFlags] };
+	}
+
+	ShaderOverride Shader::GetOverride(size_t id)
+	{
+		return m_Data.GetOverride(id);
 	}
 
 	void Shader::IncrementUpdateCount()

@@ -16,6 +16,8 @@ namespace Blueberry
 	void StandardMeshes::Initialize()
 	{
 		GetPlane();
+		GetCube();
+		GetSphere();
 	}
 
 	Mesh* StandardMeshes::GetFullscreen()
@@ -169,6 +171,7 @@ namespace Blueberry
 			s_SphereMesh->SetUVs(0, uvs.data(), vertexCount);
 			s_SphereMesh->GenerateTangents();
 			s_SphereMesh->Apply();
+			ObjectDB::AllocateIdToGuid(s_SphereMesh, Guid(TO_HASH("Sphere"), 0), 1);
 		}
 
 		return s_SphereMesh;
@@ -291,6 +294,7 @@ namespace Blueberry
 			s_CubeMesh->SetUVs(0, uvs, ARRAYSIZE(uvs));
 			s_CubeMesh->GenerateTangents();
 			s_CubeMesh->Apply();
+			ObjectDB::AllocateIdToGuid(s_CubeMesh, Guid(TO_HASH("Cube"), 0), 1);
 		}
 
 		return s_CubeMesh;

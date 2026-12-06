@@ -31,7 +31,6 @@
 
 namespace Blueberry
 {
-	static RenderContext s_DefaultContext = {};
 	static CullingResults s_Results = {};
 	static Dictionary<ObjectId, PerCameraData> s_PerCameraData = {};
 
@@ -121,7 +120,7 @@ namespace Blueberry
 		resultRenderTarget = GfxTexturePool::Get(size.x, size.y, viewCount, TextureUsageFlags::RenderTarget, 1, 1, colorOutput->GetFormat(), textureDimension);
 
 		BB_PROFILE_BEGIN("Culling");
-		s_DefaultContext.Cull(scene, cameraData, s_Results);
+		RenderContext::Cull(scene, cameraData, s_Results);
 		BB_PROFILE_END();
 
 		BakedLighting::Apply(scene);
@@ -149,12 +148,12 @@ namespace Blueberry
 
 			// Draw shadows
 			Shader::SetKeyword(s_ShadowsKeywordId, true);
-			ShadowAtlas::Draw(s_DefaultContext, s_Results);
+			ShadowAtlas::Draw(s_Results);
 			GfxDevice::SetGlobalTexture(s_ShadowTextureId, ShadowAtlas::GetAtlasTexture());
 			BB_PROFILE_END();
 		}
 		
-		s_DefaultContext.BindCamera(s_Results, cameraData);
+		RenderContext::BindCamera(s_Results, cameraData);
 
 		// Lights are binded after shadows finished rendering to have valid shadow matrices
 		RealtimeLights::BindLights(s_Results);
@@ -169,7 +168,7 @@ namespace Blueberry
 		drawingSettings.passId = s_DeferredPassId;
 		drawingSettings.sortingMode = SortingMode::FrontToBack;
 		drawingSettings.useGI = cameraType != CameraType::Preview;
-		s_DefaultContext.DrawRenderers(s_Results, drawingSettings);
+		RenderContext::DrawRenderers(s_Results, drawingSettings);
 		GfxDevice::SetGlobalTexture(s_ScreenColorTextureId, gBuffer[0]);
 		GfxDevice::SetGlobalTexture(s_ScreenNormalWSTextureId, gBuffer[1]);
 		GfxDevice::SetGlobalTexture(s_ScreenORMTextureId, gBuffer[2]);
@@ -199,13 +198,13 @@ namespace Blueberry
 		GfxDevice::SetViewport(viewport.x, viewport.y, viewport.width, viewport.height);
 		GfxDevice::Draw(GfxDrawingOperation(StandardMeshes::GetFullscreen(), DefaultMaterials::GetDeferred()));
 		GfxDevice::SetRenderTarget(postProcessingRenderTarget, depthStencilRenderTarget);
-		s_DefaultContext.DrawSky(s_Results);
+		RenderContext::DrawSky(s_Results);
 		BB_PROFILE_END();
 
 		PostProcessing::Draw(camera, postProcessingRenderTarget, resultRenderTarget, viewport, perCameraData);
 
 		GfxDevice::SetRenderTarget(resultRenderTarget);
-		s_DefaultContext.DrawCanvases(s_Results);
+		RenderContext::DrawCanvases(s_Results);
 
 		if (isVr)
 		{

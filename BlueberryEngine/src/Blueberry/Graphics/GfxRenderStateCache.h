@@ -12,6 +12,7 @@ namespace Blueberry
 
 	enum class CullMode;
 	enum class BlendMode;
+	enum class BlendOperation;
 	enum class ZTest;
 	enum class ZWrite;
 
@@ -26,6 +27,7 @@ namespace Blueberry
 		BlendMode blendSrcAlpha;
 		BlendMode blendDstColor;
 		BlendMode blendDstAlpha;
+		BlendOperation blendOperation;
 		ZTest zTest;
 		ZWrite zWrite;
 		bool isValid;

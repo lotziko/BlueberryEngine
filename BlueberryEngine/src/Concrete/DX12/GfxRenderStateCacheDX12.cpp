@@ -23,14 +23,14 @@ namespace Blueberry
 		return memcmp(this, &other, sizeof(GfxPipelineStateKeyDX12)) != 0;
 	}
 
-	bool GfxRenderStateKeyDX12::operator==(const GfxRenderStateKeyDX12& other) const
+	bool GfxBindingStateKeyDX12::operator==(const GfxBindingStateKeyDX12& other) const
 	{
-		return memcmp(this, &other, sizeof(GfxRenderStateKeyDX12)) == 0;
+		return memcmp(this, &other, sizeof(GfxBindingStateKeyDX12)) == 0;
 	}
 
-	bool GfxRenderStateKeyDX12::operator!=(const GfxRenderStateKeyDX12& other) const
+	bool GfxBindingStateKeyDX12::operator!=(const GfxBindingStateKeyDX12& other) const
 	{
-		return memcmp(this, &other, sizeof(GfxRenderStateKeyDX12)) != 0;
+		return memcmp(this, &other, sizeof(GfxBindingStateKeyDX12)) != 0;
 	}
 
 	GfxRenderStateCacheDX12::GfxRenderStateCacheDX12(GfxDeviceDX12* device) : m_Device(device)
@@ -69,36 +69,31 @@ namespace Blueberry
 
 	GfxRenderStateDX12 GfxRenderStateCacheDX12::GetRenderState(Material* material, uint64_t passId, VertexLayout* meshLayout, GfxTargetInfoDX12& targetInfo, Topology topology, uint32_t depthBias, float slopeDepthBias, bool isCounterClockwise, bool isSolid)
 	{
+		// TODO textures should be in arrays of their index and material texture properties crc should only trigger resolve instead of GfxBindingStateDX12 every draw
+		// this does not apply to global textures, but maybe can
 		uint64_t keywordMask = static_cast<uint64_t>(Shader::GetActiveKeywordsMask()) | (static_cast<uint64_t>(material->GetActiveKeywordsMask()) << 32);
-		ObjectId shaderObjectId = material->GetShader()->GetObjectId();
+		Shader* shader = material->GetShader();
+		ObjectId shaderObjectId = shader->GetObjectId();
 		ObjectId materialObjectId = material->GetObjectId();
 		uint32_t meshLayoutCrc = meshLayout->GetCrc();
-		uint32_t materialCrc = material->GetCRC();
-		
+		uint32_t pipelineStateCrc = material->GetPipelineStateCRC();
+
 		GfxRenderStateDX12 renderState = s_DefaultRenderState;
-		GfxPassData passData = {};
-		GfxPipelineStateKeyDX12 pipelineStateKey = { keywordMask, passId, shaderObjectId, meshLayoutCrc, targetInfo, static_cast<uint32_t>(topology), depthBias, slopeDepthBias, isCounterClockwise, isSolid };
-		GfxRenderStateKeyDX12 bindingStateKey = { keywordMask, passId, materialObjectId };
-		auto psIt = m_PipelineStates.find(pipelineStateKey);
-		auto bsIt = m_BindingStates.find(bindingStateKey);
-		bool hasPipelineState = psIt != m_PipelineStates.end() && materialCrc == psIt->second.crc;
-		bool hasBindingState = bsIt != m_BindingStates.end() && materialCrc == bsIt->second.crc;
+		GfxBindingStateKeyDX12 key = { keywordMask, passId, shaderObjectId, materialObjectId, meshLayoutCrc, targetInfo, topology, depthBias, slopeDepthBias, isCounterClockwise, isSolid  };
 
-		if (!hasPipelineState || !hasBindingState)
+		auto it = m_BindingStates.find(key);
+		if (it != m_BindingStates.end() && it->second.pipelineStateCrc == pipelineStateCrc)
 		{
-			passData = GetPassData(material, passId);
-		}
-
-		if (hasBindingState)
-		{
-			FillRenderState(material, renderState, bsIt->second);
+			FillRenderState(material, renderState, it->second);
 		}
 		else
 		{
-			renderState.isValid = passData.isValid;
+			// Can skip this part if only pipeline state has changed in material without shader change/recompilation but it is a rare case
+			GfxPassData passData = GetPassData(material, passId);
 
 			if (!passData.isValid)
 			{
+				renderState.isValid = false;
 				return renderState;
 			}
 
@@ -107,7 +102,6 @@ namespace Blueberry
 			auto dxFragmentShader = static_cast<GfxFragmentShaderDX12*>(passData.fragmentShader);
 
 			GfxBindingStateDX12 bindingState = {};
-			bindingState.crc = materialCrc;
 			List<size_t> usedTextures = {};
 
 			// Vertex global constant buffers
@@ -116,9 +110,9 @@ namespace Blueberry
 				uint32_t offset = 0;
 				for (auto it1 = m_Device->m_BindedBuffers.begin(); it1 < m_Device->m_BindedBuffers.end(); ++it1, ++offset)
 				{
-					if (it1->id == it->first)
+					if (it1->id == it->id)
 					{
-						bindingState.vertexBuffers.push_back({ offset, true, it->second, UINT8_MAX });
+						bindingState.vertexBuffers.push_back({ offset, true, it->cbvIndex, UINT8_MAX });
 						break;
 					}
 				}
@@ -130,9 +124,9 @@ namespace Blueberry
 				uint32_t offset = 0;
 				for (auto it1 = m_Device->m_BindedBuffers.begin(); it1 < m_Device->m_BindedBuffers.end(); ++it1, ++offset)
 				{
-					if (it1->id == it->first)
+					if (it1->id == it->id)
 					{
-						bindingState.vertexBuffers.push_back({ offset, true, UINT8_MAX, it->second });
+						bindingState.vertexBuffers.push_back({ offset, true, UINT8_MAX, it->srvIndex });
 						break;
 					}
 				}
@@ -141,11 +135,11 @@ namespace Blueberry
 			// Vertex material textures
 			for (auto it = dxVertexShader->m_TextureSRVSamplerSlots.begin(); it != dxVertexShader->m_TextureSRVSamplerSlots.end(); it++)
 			{
-				uint32_t offset = GetTextureSlot(material, it->first);
+				uint32_t offset = GetTextureSlot(material, it->id);
 				if (offset != UINT32_MAX)
 				{
-					usedTextures.push_back(it->first);
-					bindingState.vertexTextures.push_back({ offset, false, it->second.first, it->second.second != 255 ? it->second.second : UINT8_MAX });
+					usedTextures.push_back(it->id);
+					bindingState.vertexTextures.push_back({ offset, false, it->srvIndex, it->samplerIndex != 255 ? it->samplerIndex : UINT8_MAX });
 				}
 			}
 
@@ -155,11 +149,11 @@ namespace Blueberry
 				uint32_t offset = 0;
 				for (auto it1 = m_Device->m_BindedTextures.begin(); it1 < m_Device->m_BindedTextures.end(); ++it1, ++offset)
 				{
-					if (it1->id == it->first)
+					if (it1->id == it->id)
 					{
 						if (std::find(usedTextures.begin(), usedTextures.end(), it1->id) == usedTextures.end())
 						{
-							bindingState.vertexTextures.push_back({ offset, true, it->second.first, it->second.second != 255 ? it->second.second : UINT8_MAX });
+							bindingState.vertexTextures.push_back({ offset, true, it->srvIndex, it->samplerIndex != 255 ? it->samplerIndex : UINT8_MAX });
 						}
 						break;
 					}
@@ -175,9 +169,9 @@ namespace Blueberry
 					uint32_t offset = 0;
 					for (auto it1 = m_Device->m_BindedBuffers.begin(); it1 < m_Device->m_BindedBuffers.end(); ++it1, ++offset)
 					{
-						if (it1->id == it->first)
+						if (it1->id == it->id)
 						{
-							bindingState.geometryBuffers.push_back({ offset, true, it->second, UINT8_MAX });
+							bindingState.geometryBuffers.push_back({ offset, true, it->cbvIndex, UINT8_MAX });
 							break;
 						}
 					}
@@ -190,9 +184,9 @@ namespace Blueberry
 				uint32_t offset = 0;
 				for (auto it1 = m_Device->m_BindedBuffers.begin(); it1 < m_Device->m_BindedBuffers.end(); ++it1, ++offset)
 				{
-					if (it1->id == it->first)
+					if (it1->id == it->id)
 					{
-						bindingState.pixelBuffers.push_back({ offset, true, it->second, UINT8_MAX });
+						bindingState.pixelBuffers.push_back({ offset, true, it->cbvIndex, UINT8_MAX });
 						break;
 					}
 				}
@@ -204,9 +198,9 @@ namespace Blueberry
 				uint32_t offset = 0;
 				for (auto it1 = m_Device->m_BindedBuffers.begin(); it1 < m_Device->m_BindedBuffers.end(); ++it1, ++offset)
 				{
-					if (it1->id == it->first)
+					if (it1->id == it->id)
 					{
-						bindingState.pixelBuffers.push_back({ offset, true, UINT8_MAX, it->second });
+						bindingState.pixelBuffers.push_back({ offset, true, UINT8_MAX, it->srvIndex });
 						break;
 					}
 				}
@@ -215,48 +209,59 @@ namespace Blueberry
 			// Fragment material textures
 			for (auto it = dxFragmentShader->m_TextureSRVSamplerSlots.begin(); it != dxFragmentShader->m_TextureSRVSamplerSlots.end(); it++)
 			{
-				if (it->second.first == UINT8_MAX)
+				if (it->srvIndex == UINT8_MAX)
 				{
 					continue;
 				}
-				uint32_t offset = GetTextureSlot(material, it->first);
+				uint32_t offset = GetTextureSlot(material, it->id);
 				if (offset != UINT32_MAX)
 				{
-					usedTextures.push_back(it->first);
-					bindingState.pixelTextures.push_back({ offset, false, it->second.first, it->second.second != 255 ? it->second.second : UINT8_MAX });
+					usedTextures.push_back(it->id);
+					bindingState.pixelTextures.push_back({ offset, false, it->srvIndex, it->samplerIndex != 255 ? it->samplerIndex : UINT8_MAX });
 				}
 			}
 
-			// Fragment bindless material textures
-			for (auto it = dxFragmentShader->m_BindlessTextureSRVSamplerSlots.begin(); it != dxFragmentShader->m_BindlessTextureSRVSamplerSlots.end(); it++)
+			// Fragment per material data
+			if (dxFragmentShader->m_PerMaterialDataCbvIndex != UINT8_MAX)
 			{
-				if (it->second.first == UINT8_MAX)
+				bindingState.pixelPerMaterial.bufferSlot = dxFragmentShader->m_PerMaterialDataCbvIndex;
+				bindingState.pixelPerMaterial.buffer = static_cast<GfxBufferDX12*>(material->GetPerMaterialDataBuffer());
+
+				for (auto it = dxFragmentShader->m_FieldSlots.begin(); it != dxFragmentShader->m_FieldSlots.end(); it++)	// TODO store type
 				{
-					continue;
+					bindingState.pixelPerMaterial.fields.push_back({ it->id, it->offset });
 				}
-				uint32_t offset = GetTextureSlot(material, it->first);
-				if (offset != UINT32_MAX)
+
+				for (auto it = dxFragmentShader->m_BindlessTextureSRVSamplerSlots.begin(); it != dxFragmentShader->m_BindlessTextureSRVSamplerSlots.end(); it++)
 				{
-					usedTextures.push_back(it->first);
-					bindingState.pixelBindlessTextures.push_back({ offset, false, it->second.first, it->second.second != 255 ? it->second.second : UINT8_MAX });
+					if (it->srvOffset == UINT_MAX)
+					{
+						continue;
+					}
+					uint32_t offset = GetTextureSlot(material, it->id);	// TODO need to handle texture deletion
+					if (offset != UINT32_MAX)
+					{
+						usedTextures.push_back(it->id);
+						bindingState.pixelPerMaterial.bindlessTextures.push_back({ offset, it->srvOffset, it->samplerOffset != UINT_MAX ? it->samplerOffset : UINT_MAX });
+					}
 				}
 			}
 
 			// Fragment global textures
 			for (auto it = dxFragmentShader->m_TextureSRVSamplerSlots.begin(); it != dxFragmentShader->m_TextureSRVSamplerSlots.end(); it++)
 			{
-				if (it->second.first == UINT8_MAX)
+				if (it->srvIndex == UINT8_MAX)
 				{
 					continue;
 				}
 				uint32_t offset = 0;
 				for (auto it1 = m_Device->m_BindedTextures.begin(); it1 < m_Device->m_BindedTextures.end(); ++it1, ++offset)
 				{
-					if (it1->id == it->first)
+					if (it1->id == it->id)
 					{
 						if (std::find(usedTextures.begin(), usedTextures.end(), it1->id) == usedTextures.end())
 						{
-							bindingState.pixelTextures.push_back({ offset, true, it->second.first, it->second.second != 255 ? it->second.second : UINT8_MAX });
+							bindingState.pixelTextures.push_back({ offset, true, it->srvIndex, it->samplerIndex != 255 ? it->samplerIndex : UINT8_MAX });
 						}
 						break;
 					}
@@ -264,128 +269,123 @@ namespace Blueberry
 			}
 
 			// Vertex static samplers
-			for (size_t i = 0; i < dxVertexShader->m_StaticSamplerSlots.size(); ++i)
+			for (auto it = dxVertexShader->m_StaticSamplerSlots.begin(); it != dxVertexShader->m_StaticSamplerSlots.end(); it++)
 			{
-				auto& samplerSlot = dxVertexShader->m_StaticSamplerSlots[i];
-				bindingState.vertexStaticSamplers.push_back({ static_cast<uint8_t>(m_Device->GetSampler(std::get<1>(samplerSlot), std::get<0>(samplerSlot))), static_cast<uint8_t>(std::get<2>(samplerSlot)) });
+				bindingState.vertexStaticSamplers.push_back({ static_cast<uint8_t>(m_Device->GetSampler(it->wrapMode, it->filterMode)), it->samplerIndex });
 			}
 
 			// Fragment static samplers
-			for (size_t i = 0; i < dxFragmentShader->m_StaticSamplerSlots.size(); ++i)
+			for (auto it = dxFragmentShader->m_StaticSamplerSlots.begin(); it != dxFragmentShader->m_StaticSamplerSlots.end(); it++)
 			{
-				auto& samplerSlot = dxFragmentShader->m_StaticSamplerSlots[i];
-				bindingState.pixelStaticSamplers.push_back({ static_cast<uint8_t>(m_Device->GetSampler(std::get<1>(samplerSlot), std::get<0>(samplerSlot))), static_cast<uint8_t>(std::get<2>(samplerSlot)) });
+				bindingState.pixelStaticSamplers.push_back({ static_cast<uint8_t>(m_Device->GetSampler(it->wrapMode, it->filterMode)), it->samplerIndex });
 			}
 
-			m_BindingStates.insert_or_assign(bindingStateKey, bindingState);
-			FillRenderState(material, renderState, bindingState);
-		}
-
-		if (hasPipelineState)
-		{
-			renderState.pipelineState = psIt->second.pipelineState.Get();
-			renderState.isValid = true;
-		}
-		else
-		{
-			GfxPipelineStateDX12 pipelineState = {};
-			pipelineState.crc = materialCrc;
-			pipelineState.isValid = passData.isValid;
-
-			if (!passData.isValid)
+			GfxPipelineStateKeyDX12 pKey = { shaderObjectId, shader->GetChangesCount(), passData, meshLayoutCrc, targetInfo, topology, depthBias, slopeDepthBias, isCounterClockwise, isSolid };
+			
+			auto pIt = m_PipelineStates.find(pKey);
+			if (pIt != m_PipelineStates.end())
 			{
-				return renderState;
+				bindingState.pipelineState = pIt->second.Get();
 			}
-
-			auto dxVertexShader = static_cast<GfxVertexShaderDX12*>(passData.vertexShader);
-			auto dxGeometryShader = static_cast<GfxGeometryShaderDX12*>(passData.geometryShader);
-			auto dxFragmentShader = static_cast<GfxFragmentShaderDX12*>(passData.fragmentShader);
-
-			D3D12_GRAPHICS_PIPELINE_STATE_DESC pipelineStateDesc = {};
-			pipelineStateDesc.pRootSignature = m_Device->GetGraphicsRootSignature();
-			pipelineStateDesc.VS.pShaderBytecode = dxVertexShader->m_Blob.data();
-			pipelineStateDesc.VS.BytecodeLength = dxVertexShader->m_Blob.size();
-			pipelineStateDesc.PS.pShaderBytecode = dxFragmentShader->m_Blob.data();
-			pipelineStateDesc.PS.BytecodeLength = dxFragmentShader->m_Blob.size();
-			if (dxGeometryShader != nullptr)
+			else
 			{
-				pipelineStateDesc.GS.pShaderBytecode = dxGeometryShader->m_Blob.data();
-				pipelineStateDesc.GS.BytecodeLength = dxGeometryShader->m_Blob.size();
-			}
-			pipelineStateDesc.SampleMask = UINT_MAX;
-			pipelineStateDesc.PrimitiveTopologyType = GetPrimitiveTopology(topology);
-			pipelineStateDesc.NumRenderTargets = targetInfo.renderTargetCount;
-			for (UINT i = 0; i < targetInfo.renderTargetCount; ++i)
-			{
-				pipelineStateDesc.RTVFormats[i] = targetInfo.renderTargetFormats[i];
-			}
-			pipelineStateDesc.DSVFormat = targetInfo.depthStencilFormat;
-			pipelineStateDesc.SampleDesc.Count = targetInfo.sampleCount;
-			pipelineStateDesc.SampleDesc.Quality = targetInfo.sampleQuality;
-			pipelineStateDesc.NodeMask = 1;
-			pipelineStateDesc.Flags = D3D12_PIPELINE_STATE_FLAG_NONE;
-
-			for (uint32_t i = 0; i < RENDERABLE_VERTEX_ATTRIBUTE_COUNT; ++i)
-			{
-				uint32_t offset = meshLayout->GetOffset(i);
-				uint8_t index = dxVertexShader->m_LayoutIndices[i];
-				if (index != UINT8_MAX)
+				ComPtr<ID3D12PipelineState> pipelineState;
+				D3D12_GRAPHICS_PIPELINE_STATE_DESC pipelineStateDesc = {};
+				pipelineStateDesc.pRootSignature = m_Device->GetGraphicsRootSignature();
+				pipelineStateDesc.VS.pShaderBytecode = dxVertexShader->m_Blob.data();
+				pipelineStateDesc.VS.BytecodeLength = dxVertexShader->m_Blob.size();
+				pipelineStateDesc.PS.pShaderBytecode = dxFragmentShader->m_Blob.data();
+				pipelineStateDesc.PS.BytecodeLength = dxFragmentShader->m_Blob.size();
+				if (dxGeometryShader != nullptr)
 				{
-					dxVertexShader->m_InputElementDescs[index].AlignedByteOffset = offset;
+					pipelineStateDesc.GS.pShaderBytecode = dxGeometryShader->m_Blob.data();
+					pipelineStateDesc.GS.BytecodeLength = dxGeometryShader->m_Blob.size();
+				}
+				pipelineStateDesc.SampleMask = UINT_MAX;
+				pipelineStateDesc.PrimitiveTopologyType = GetPrimitiveTopology(topology);
+				pipelineStateDesc.NumRenderTargets = targetInfo.renderTargetCount;
+				for (UINT i = 0; i < targetInfo.renderTargetCount; ++i)
+				{
+					pipelineStateDesc.RTVFormats[i] = targetInfo.renderTargetFormats[i];
+				}
+				pipelineStateDesc.DSVFormat = targetInfo.depthStencilFormat;
+				pipelineStateDesc.SampleDesc.Count = targetInfo.sampleCount;
+				pipelineStateDesc.SampleDesc.Quality = targetInfo.sampleQuality;
+				pipelineStateDesc.NodeMask = 1;
+				pipelineStateDesc.Flags = D3D12_PIPELINE_STATE_FLAG_NONE;
+
+				for (uint32_t i = 0; i < RENDERABLE_VERTEX_ATTRIBUTE_COUNT; ++i)
+				{
+					uint32_t offset = meshLayout->GetOffset(i);
+					uint8_t index = dxVertexShader->m_LayoutIndices[i];
+					if (index != UINT8_MAX)
+					{
+						dxVertexShader->m_InputElementDescs[index].AlignedByteOffset = offset;
+					}
+				}
+
+				D3D12_INPUT_LAYOUT_DESC& inputLayoutDesc = pipelineStateDesc.InputLayout;
+				inputLayoutDesc.pInputElementDescs = dxVertexShader->m_InputElementDescs.data();
+				inputLayoutDesc.NumElements = static_cast<UINT>(dxVertexShader->m_InputElementDescs.size());
+
+				bool hasRenderTarget = targetInfo.renderTargetCount > 0;
+				bool hasDepthStencil = targetInfo.depthStencilFormat != DXGI_FORMAT_UNKNOWN;
+
+				D3D12_BLEND_DESC& blendDesc = pipelineStateDesc.BlendState;
+				blendDesc.AlphaToCoverageEnable = false;
+				blendDesc.IndependentBlendEnable = false;
+				blendDesc.RenderTarget[0].BlendEnable = hasRenderTarget;
+				blendDesc.RenderTarget[0].SrcBlend = GetBlend(passData.blendSrcColor);
+				blendDesc.RenderTarget[0].DestBlend = GetBlend(passData.blendDstColor);
+				blendDesc.RenderTarget[0].BlendOp = D3D12_BLEND_OP_ADD;
+				blendDesc.RenderTarget[0].SrcBlendAlpha = GetBlend(passData.blendSrcAlpha);
+				blendDesc.RenderTarget[0].DestBlendAlpha = GetBlend(passData.blendDstAlpha);
+				blendDesc.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
+				blendDesc.RenderTarget[0].RenderTargetWriteMask = hasRenderTarget ? D3D12_COLOR_WRITE_ENABLE_ALL : 0;
+
+				D3D12_RASTERIZER_DESC& rasterizerDesc = pipelineStateDesc.RasterizerState;
+				rasterizerDesc.FillMode = isSolid ? D3D12_FILL_MODE_SOLID : D3D12_FILL_MODE_WIREFRAME;
+				rasterizerDesc.CullMode = static_cast<D3D12_CULL_MODE>(static_cast<uint32_t>(passData.cullMode) + 1);;
+				rasterizerDesc.FrontCounterClockwise = isCounterClockwise;
+				rasterizerDesc.DepthBias = depthBias;
+				rasterizerDesc.DepthBiasClamp = D3D12_DEFAULT_DEPTH_BIAS_CLAMP;
+				rasterizerDesc.SlopeScaledDepthBias = slopeDepthBias;
+				rasterizerDesc.MultisampleEnable = true;
+				rasterizerDesc.AntialiasedLineEnable = true;
+				rasterizerDesc.ForcedSampleCount = 0;
+				rasterizerDesc.ConservativeRaster = D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF;
+
+				D3D12_DEPTH_STENCIL_DESC& depthStencilDesc = pipelineStateDesc.DepthStencilState;
+				depthStencilDesc.DepthEnable = hasDepthStencil;
+				depthStencilDesc.DepthWriteMask = passData.zWrite == ZWrite::On ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO;
+				depthStencilDesc.DepthFunc = static_cast<D3D12_COMPARISON_FUNC>(static_cast<uint32_t>(passData.zTest) + 1);
+				depthStencilDesc.StencilEnable = false;
+				depthStencilDesc.FrontFace.StencilFailOp = D3D12_STENCIL_OP_KEEP;
+				depthStencilDesc.FrontFace.StencilFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+				depthStencilDesc.BackFace = depthStencilDesc.FrontFace;
+
+				HRESULT hr = m_Device->m_Device->CreateGraphicsPipelineState(&pipelineStateDesc, IID_PPV_ARGS(&pipelineState));
+				if (SUCCEEDED(hr))
+				{
+					bindingState.pipelineState = pipelineState.Get();
+					m_PipelineStates.insert_or_assign(pKey, pipelineState);
 				}
 			}
-
-			D3D12_INPUT_LAYOUT_DESC& inputLayoutDesc = pipelineStateDesc.InputLayout;
-			inputLayoutDesc.pInputElementDescs = dxVertexShader->m_InputElementDescs.data();
-			inputLayoutDesc.NumElements = static_cast<UINT>(dxVertexShader->m_InputElementDescs.size());
-
-			bool hasRenderTarget = targetInfo.renderTargetCount > 0;
-			bool hasDepthStencil = targetInfo.depthStencilFormat != DXGI_FORMAT_UNKNOWN;
-
-			D3D12_BLEND_DESC& blendDesc = pipelineStateDesc.BlendState;
-			blendDesc.AlphaToCoverageEnable = false;
-			blendDesc.IndependentBlendEnable = false;
-			blendDesc.RenderTarget[0].BlendEnable = hasRenderTarget;
-			blendDesc.RenderTarget[0].SrcBlend = GetBlend(passData.blendSrcColor);
-			blendDesc.RenderTarget[0].DestBlend = GetBlend(passData.blendDstColor);
-			blendDesc.RenderTarget[0].BlendOp = D3D12_BLEND_OP_ADD;
-			blendDesc.RenderTarget[0].SrcBlendAlpha = GetBlend(passData.blendSrcAlpha);
-			blendDesc.RenderTarget[0].DestBlendAlpha = GetBlend(passData.blendDstAlpha);
-			blendDesc.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
-			blendDesc.RenderTarget[0].RenderTargetWriteMask = hasRenderTarget ? D3D12_COLOR_WRITE_ENABLE_ALL : 0;
-
-			D3D12_RASTERIZER_DESC& rasterizerDesc = pipelineStateDesc.RasterizerState;
-			rasterizerDesc.FillMode = isSolid ? D3D12_FILL_MODE_SOLID : D3D12_FILL_MODE_WIREFRAME;
-			rasterizerDesc.CullMode = static_cast<D3D12_CULL_MODE>(static_cast<uint32_t>(passData.cullMode) + 1);;
-			rasterizerDesc.FrontCounterClockwise = isCounterClockwise;
-			rasterizerDesc.DepthBias = depthBias;
-			rasterizerDesc.DepthBiasClamp = D3D12_DEFAULT_DEPTH_BIAS_CLAMP;
-			rasterizerDesc.SlopeScaledDepthBias = slopeDepthBias;
-			rasterizerDesc.MultisampleEnable = true;
-			rasterizerDesc.AntialiasedLineEnable = true;
-			rasterizerDesc.ForcedSampleCount = 0;
-			rasterizerDesc.ConservativeRaster = D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF;
-
-			D3D12_DEPTH_STENCIL_DESC& depthStencilDesc = pipelineStateDesc.DepthStencilState;
-			depthStencilDesc.DepthEnable = hasDepthStencil;
-			depthStencilDesc.DepthWriteMask = passData.zWrite == ZWrite::On ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO;
-			depthStencilDesc.DepthFunc = static_cast<D3D12_COMPARISON_FUNC>(static_cast<uint32_t>(passData.zTest) + 1);
-			depthStencilDesc.StencilEnable = false;
-			depthStencilDesc.FrontFace.StencilFailOp = D3D12_STENCIL_OP_KEEP;
-			depthStencilDesc.FrontFace.StencilFunc = D3D12_COMPARISON_FUNC_ALWAYS;
-			depthStencilDesc.BackFace = depthStencilDesc.FrontFace;
-
-			HRESULT hr = m_Device->m_Device->CreateGraphicsPipelineState(&pipelineStateDesc, IID_PPV_ARGS(&pipelineState.pipelineState));
-			pipelineState.isValid = SUCCEEDED(hr);
-			m_PipelineStates.insert_or_assign(pipelineStateKey, pipelineState);
-			renderState.pipelineState = pipelineState.pipelineState.Get();
-			renderState.isValid = pipelineState.isValid;
+			if (bindingState.pipelineState == nullptr)
+			{
+				bindingState.isValid = false;
+			}
+			bindingState.pipelineStateCrc = pipelineStateCrc;
+			FillRenderState(material, renderState, bindingState);
+			m_BindingStates.insert_or_assign(key, std::move(bindingState));
 		}
 		return renderState;
 	}
 
-	void GfxRenderStateCacheDX12::FillRenderState(Material* material, GfxRenderStateDX12& renderState, const GfxBindingStateDX12& bindingState)
+	void GfxRenderStateCacheDX12::FillRenderState(Material* material, GfxRenderStateDX12& renderState, GfxBindingStateDX12& bindingState)
 	{
+		renderState.pipelineState = bindingState.pipelineState;
+
 		for (auto& buffer : bindingState.vertexBuffers)
 		{
 			GfxBufferDX12* dxBuffer = GfxBufferDX12::Get(m_Device->m_BindedBuffers[buffer.bindingIndex].index);
@@ -511,28 +511,44 @@ namespace Blueberry
 			}
 		}
 
-		for (auto& texture : bindingState.pixelBindlessTextures)
+		if (bindingState.pixelPerMaterial.buffer != nullptr)
 		{
-			GfxTextureDX12* dxTexture = GfxTextureDX12::Get(GetTextureIndex(material, texture.bindingIndex));
-			if (dxTexture == nullptr)
+			if (material->GetPropertiesCRC() != bindingState.propertiesCrc)
 			{
-				BB_ERROR("Texture is missing.");
-				continue;
-			}
-			dxTexture->SetState(D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-			renderState.bindlessIndexes[texture.srvSlot] = dxTexture->GetRingShaderResourceView().GetIndex();
-			renderState.pixelBindlessIndexesCount = std::max(renderState.pixelSamplersCount, texture.srvSlot + 1u);
-			if (texture.samplerSlot != UINT8_MAX)
-			{
-				uint8_t sampler = dxTexture->GetSampler();
-				if (sampler == UINT8_MAX)
+				uint8_t perMaterialData[sizeof(Vector4) * 32] = {};
+				for (auto& field : bindingState.pixelPerMaterial.fields)
 				{
-					sampler = m_Device->GetSampler(dxTexture->GetWrapMode(), dxTexture->GetFilterMode());
-					dxTexture->SetSampler(sampler);
+					float value = material->GetFloat(field.id);
+					memcpy(perMaterialData + field.offset, &value, sizeof(float));
 				}
-				renderState.bindlessIndexes[texture.samplerSlot] = sampler;
-				renderState.pixelBindlessIndexesCount = std::max(renderState.pixelSamplersCount, texture.samplerSlot + 1u);
+				for (auto& texture : bindingState.pixelPerMaterial.bindlessTextures)
+				{
+					GfxTextureDX12* dxTexture = GfxTextureDX12::Get(GetTextureIndex(material, texture.bindingIndex));
+					if (dxTexture == nullptr)
+					{
+						BB_ERROR("Texture is missing.");
+						continue;
+					}
+
+					dxTexture->SetState(D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+					perMaterialData[texture.srvOffset] = dxTexture->GetRingShaderResourceView().GetIndex();
+
+					if (texture.samplerOffset != UINT_MAX)
+					{
+						uint8_t sampler = dxTexture->GetSampler();
+						if (sampler == UINT8_MAX)
+						{
+							sampler = m_Device->GetSampler(dxTexture->GetWrapMode(), dxTexture->GetFilterMode());
+							dxTexture->SetSampler(sampler);
+						}
+						perMaterialData[texture.samplerOffset] = sampler;
+					}
+				}
+				bindingState.pixelPerMaterial.buffer->SetData(perMaterialData, sizeof(Vector4) * 32);
+				bindingState.propertiesCrc = material->GetPropertiesCRC();
 			}
+			renderState.pixelConstantBuffers[bindingState.pixelPerMaterial.bufferSlot] = bindingState.pixelPerMaterial.buffer->GetConstantBufferView().GetCPU();
+			renderState.pixelConstantBuffersCount = std::max(renderState.pixelConstantBuffersCount, bindingState.pixelPerMaterial.bufferSlot + 1u);
 		}
 
 		for (auto& binding : bindingState.vertexStaticSamplers)
@@ -544,5 +560,7 @@ namespace Blueberry
 		{
 			renderState.pixelSamplers[binding.slotIndex] = binding.sampler;
 		}
+
+		renderState.isValid = bindingState.isValid;
 	}
 }

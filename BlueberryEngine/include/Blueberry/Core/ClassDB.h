@@ -83,8 +83,8 @@ namespace Blueberry
 	enum class BB_API VisibilityType
 	{
 		Visible,
-		Hidden,
-		NonExposed
+		Hidden,		// Hidden in SerializedObject
+		NonExposed	// Skipped in SerializedObject
 	};
 
 	struct BB_API FieldOptions

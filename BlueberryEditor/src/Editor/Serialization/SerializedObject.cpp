@@ -567,41 +567,53 @@ namespace Blueberry
 				}
 			}
 		}
-
-		if (fieldInfo->type == BindingType::DataList)
-		{
-			const ClassInfo* info = ClassDB::GetInfo(*fieldInfo->options.objectType);
-			if (info == nullptr)
-			{
-				BB_ERROR("Class not exists.");
-				return;
-			}
-			List<ListBase*> lists = {};
-			for (size_t i = 0; i < targets.size(); ++i)
-			{
-				lists.push_back(fieldInfo->Get<ListBase>(targets[i]));
-			}
-			List<void*> newTargets = {};
-			for (size_t i = 0; i < currentElementCount; ++i)
-			{
-				for (size_t j = 0; j < targets.size(); ++j)
-				{
-					newTargets.push_back(lists[j]->get_base(i));
-				}
-				ReadProperties(parentNode->children[i], info, newTargets);
-				newTargets.clear();
-			}
-		}
 		else
 		{
-			for (size_t i = 0; i < targets.size(); ++i)
+			if (fieldInfo->type == BindingType::DataList)
 			{
-				ListBase* list = fieldInfo->Get<ListBase>(targets[i]);
-				for (size_t j = 0; j < currentElementCount; ++j)
+				const ClassInfo* info = ClassDB::GetInfo(*fieldInfo->options.objectType);
+				if (info == nullptr)
 				{
-					PropertyValue value = {};
-					VariantHelper::ReadValue(childType, list->get_base(j), value);
-					Get(parentNode->children[j])->values[i] = std::move(value);
+					BB_ERROR("Class not exists.");
+					return;
+				}
+				List<ListBase*> lists = {};
+				for (size_t i = 0; i < targets.size(); ++i)
+				{
+					lists.push_back(fieldInfo->Get<ListBase>(targets[i]));
+				}
+				List<void*> newTargets = {};
+				for (size_t i = 0; i < currentElementCount; ++i)
+				{
+					for (size_t j = 0; j < targets.size(); ++j)
+					{
+						newTargets.push_back(lists[j]->get_base(i));
+					}
+					ReadProperties(parentNode->children[i], info, newTargets);
+					newTargets.clear();
+				}
+			}
+			else
+			{
+				for (size_t i = 0; i < targets.size(); ++i)
+				{
+					ListBase* list = fieldInfo->Get<ListBase>(targets[i]);
+					for (size_t j = 0; j < currentElementCount; ++j)
+					{
+						size_t listElement = Get(parent)->children[j];
+						PropertyTreeNode* listElementNode = Get(listElement);
+						PropertyValue value = {};
+						VariantHelper::ReadValue(childType, list->get_base(j), value);
+						Get(parentNode->children[j])->values[i] = std::move(value);
+						if (m_IsPrefabInstance[i] && PrefabManager::HasModification(m_Targets[i], GetNodePath(listElement)))
+						{
+							listElementNode->isOverriden = true;
+						}
+						else
+						{
+							listElementNode->isOverriden = false;
+						}
+					}
 				}
 			}
 		}

@@ -123,7 +123,7 @@ namespace Blueberry
 						{
 							if (strcmp(inputBindDesc.Name, "RTPerMaterialData") == 0)
 							{
-								ID3D12ShaderReflectionConstantBuffer* materialBuffer = function->GetConstantBufferByIndex(j);
+								ID3D12ShaderReflectionConstantBuffer* materialBuffer = function->GetConstantBufferByName(inputBindDesc.Name);
 								D3D12_SHADER_BUFFER_DESC bufferDesc = {};
 								materialBuffer->GetDesc(&bufferDesc);
 								for (UINT k = 0; k < bufferDesc.Variables; ++k)

@@ -112,7 +112,9 @@ namespace Blueberry
 		};
 
 	private:
-		static Material* s_GizmosMaterial;
+		static Material* s_GizmosLessMaterial;
+		static Material* s_GizmosGreaterEqualMaterial;
+		static Material* s_GizmosAlwaysMaterial;
 		static GfxBuffer* s_LineVertexBuffer;
 		static GfxBuffer* s_ArcVertexBuffer;
 		static GfxBuffer* s_TriangleVertexBuffer;

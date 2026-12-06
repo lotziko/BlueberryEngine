@@ -25,6 +25,8 @@ namespace Blueberry
 			s_RenderTexture = GfxTexturePool::Get(512, 512, 1, TextureUsageFlags::RenderTarget);
 		}
 
+		// Gather here properties that are on material and on shader into list
+
 		bool requireUpdate = false;
 		for (Object* object : m_SerializedObject->GetTargets())
 		{
@@ -37,25 +39,28 @@ namespace Blueberry
 
 				for (auto const& propertyData : data.GetProperties())
 				{
-					if (propertyData.GetType() == PropertyData::PropertyType::Texture)
+					const String& propertyName = propertyData.GetName();
+					if (!material->HasProperty(propertyName))
 					{
-						TextureData* textureProperty = nullptr;
-						auto& textureParameterName = propertyData.GetName();
-						for (auto& textureData : textureDatas)
+						switch (propertyData.GetType())
 						{
-							if (textureData.GetName() == textureParameterName)
-							{
-								textureProperty = &textureData;
-								break;
-							}
-						}
-						if (textureProperty == nullptr)
+						case PropertyData::PropertyType::Texture:
 						{
-							TextureData newTextureProperty = {};
-							newTextureProperty.SetName(propertyData.GetName());
-							material->AddTextureData(newTextureProperty);
-							requireUpdate = true;
+							TextureData textureProperty = {};
+							textureProperty.SetName(propertyName);
+							material->AddTextureData(textureProperty);
 						}
+						break;
+						case PropertyData::PropertyType::Float:
+						{
+							FloatData floatProperty = {};
+							floatProperty.SetName(propertyName);
+							floatProperty.SetValue(propertyData.GetDefaultFloatValue());
+							material->AddFloatData(floatProperty);
+						}
+						break;
+						}
+						requireUpdate = true;
 					}
 				}
 			}
@@ -67,6 +72,8 @@ namespace Blueberry
 
 		m_ShaderProperty = m_SerializedObject->FindProperty("m_Shader");
 		m_TexturesProperty = m_SerializedObject->FindProperty("m_Textures");
+		m_FloatsProperty = m_SerializedObject->FindProperty("m_Floats");
+		m_RenderQueueProperty = m_SerializedObject->FindProperty("m_RenderQueue");
 	}
 
 	void MaterialEditor::OnDrawInspector()
@@ -82,6 +89,16 @@ namespace Blueberry
 			SerializedProperty textureProperty = textureDataProperty.FindProperty("m_Texture");
 			ImGui::Property(&textureProperty, nameProperty.GetString().c_str());
 		}
+
+		for (uint32_t i = 0; i < m_FloatsProperty.GetListSize(); ++i)
+		{
+			SerializedProperty floatDataProperty = m_FloatsProperty.GetListElement(i);
+			SerializedProperty nameProperty = floatDataProperty.FindProperty("m_Name");
+			SerializedProperty valueProperty = floatDataProperty.FindProperty("m_Value");
+			ImGui::Property(&valueProperty, nameProperty.GetString().c_str());
+		}
+
+		ImGui::Property(&m_RenderQueueProperty, "Render Queue");
 
 		m_SerializedObject->ApplyModifiedProperties();
 

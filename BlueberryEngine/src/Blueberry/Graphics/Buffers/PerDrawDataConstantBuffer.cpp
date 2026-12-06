@@ -41,14 +41,14 @@ namespace Blueberry
 		if (s_StructuredBuffer == nullptr)
 		{
 			BufferProperties structuredBufferProperties = {};
-			structuredBufferProperties.elementCount = 2048;
+			structuredBufferProperties.elementCount = 1024;
 			structuredBufferProperties.elementSize = sizeof(PerDrawData);
 			structuredBufferProperties.usageFlags = BufferUsageFlags::StructuredBuffer | BufferUsageFlags::ShaderResource | BufferUsageFlags::CPUWritable;
 
 			GfxDevice::CreateBuffer(structuredBufferProperties, s_StructuredBuffer);
 		}
 
-		s_StructuredBuffer->SetData(data, count * sizeof(PerDrawData));
+		s_StructuredBuffer->SetData(data, std::min(1024ull, count) * sizeof(PerDrawData));
 		GfxDevice::SetGlobalBuffer(perDrawDataId, s_StructuredBuffer);
 	}
 }

@@ -19,8 +19,10 @@
 #include "Editor\Menu\EditorMenuManager.h"
 #include "Editor\Serialization\SerializedObject.h"
 #include "Editor\Assets\AssetDB.h"
+#include "Editor\Assets\EditorIcons.h"
 #include "Editor\Undo\UndoManager.h"
 #include "Editor\Events\SceneEvents.h"
+#include "Editor\Misc\ImGuiHelper.h"
 
 #include "Blueberry\Core\Application.h"
 #include "Blueberry\Core\Time.h"
@@ -43,10 +45,6 @@
 namespace Blueberry
 {
 	uint32_t SceneArea::s_SceneRedrawRequestsCount = 0;
-
-	static Texture* s_ScenePositionIconSmall;
-	static Texture* s_SceneRotationIconSmall;
-	static Texture* s_SceneScaleIconSmall;
 
 	OBJECT_DEFINITION(SceneArea, EditorWindow)
 	{
@@ -72,10 +70,6 @@ namespace Blueberry
 		m_ColorRenderTarget = GfxTexturePool::Get(Screen::GetWidth(), Screen::GetHeight(), 1, TextureUsageFlags::RenderTarget, 1, 1, TextureFormat::R8G8B8A8_UNorm);
 		m_DepthStencilRenderTarget = GfxTexturePool::Get(Screen::GetWidth(), Screen::GetHeight(), 1, TextureUsageFlags::RenderTarget, 1, 1, TextureFormat::D24_UNorm);
 
-		s_ScenePositionIconSmall = static_cast<Texture*>(AssetLoader::Load("assets/icons/ScenePositionIconSmall.png"));
-		s_SceneRotationIconSmall = static_cast<Texture*>(AssetLoader::Load("assets/icons/SceneRotationIconSmall.png"));
-		s_SceneScaleIconSmall = static_cast<Texture*>(AssetLoader::Load("assets/icons/SceneScaleIconSmall.png"));
-		
 		Selection::GetSelectionChanged().AddCallback<&SceneArea::RequestRedrawAll>();
 		SceneEvents::GetSceneLoaded().AddCallback<&SceneArea::RequestRedrawAll>();
 		SceneEvents::GetHierarchyUpdated().AddCallback<&SceneArea::RequestRedrawAll>();
@@ -548,17 +542,17 @@ namespace Blueberry
 				}
 
 				ImVec2 iconSize = ImVec2(20, 20);
-				if (ImGui::ImageButton("Position", reinterpret_cast<ImTextureID>(s_ScenePositionIconSmall->GetHandle()), iconSize))
+				if (ImGui::ImageButtonIcon("Position", EditorIcons::GetScenePositionIconSmall(), iconSize))
 				{
 					Preferences::SetGizmoOperation(0);
 				}
 				ImGui::SameLine();
-				if (ImGui::ImageButton("Rotation", reinterpret_cast<ImTextureID>(s_SceneRotationIconSmall->GetHandle()), iconSize))
+				if (ImGui::ImageButtonIcon("Rotation", EditorIcons::GetSceneRotationIconSmall(), iconSize))
 				{
 					Preferences::SetGizmoOperation(1);
 				}
 				ImGui::SameLine();
-				if (ImGui::ImageButton("Scale", reinterpret_cast<ImTextureID>(s_SceneScaleIconSmall->GetHandle()), iconSize))
+				if (ImGui::ImageButtonIcon("Scale", EditorIcons::GetSceneScaleIconSmall(), iconSize))
 				{
 					Preferences::SetGizmoOperation(2);
 				}

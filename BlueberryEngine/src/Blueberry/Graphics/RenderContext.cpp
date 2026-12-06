@@ -1,10 +1,12 @@
 #include "RenderContext.h"
 
 #include "Blueberry\Scene\Scene.h"
+#include "Blueberry\Core\Application.h"
 #include "Blueberry\Core\Time.h"
 #include "Blueberry\Scene\Components\Camera.h"
 #include "Blueberry\Scene\Components\MeshRenderer.h"
 #include "Blueberry\Scene\Components\SkinnedMeshRenderer.h"
+#include "Blueberry\Scene\Components\ParticleRenderer.h"
 #include "Blueberry\Scene\Components\SkyRenderer.h"
 #include "Blueberry\Scene\Components\ProbeVolume.h"
 #include "Blueberry\Scene\Components\ReflectionProbe.h"
@@ -19,6 +21,7 @@
 #include "Blueberry\Graphics\DefaultTextures.h"
 #include "Blueberry\Graphics\DefaultMaterials.h"
 #include "Blueberry\Graphics\Renderer2D.h"
+#include "Blueberry\Graphics\MeshBatch.h"
 #include "Blueberry\Graphics\Skinning.h"
 #include "LightHelper.h"
 #include "Blueberry\Graphics\GfxDevice.h"
@@ -29,11 +32,9 @@
 
 namespace Blueberry
 {
+	GfxBuffer* RenderContext::s_InstanceBuffer = nullptr;
 
-	GfxBuffer* RenderContext::s_IndexBuffer = nullptr;
-
-	const uint32_t INSTANCE_BUFFER_SIZE = 8192;
-	const uint32_t SKINNING_BUFFER_SIZE = 128;
+	const uint32_t INSTANCE_BUFFER_SIZE = 1024;
 
 	struct DrawingOperation
 	{
@@ -44,11 +45,11 @@ namespace Blueberry
 		uint8_t submeshIndex;
 		Material* material;
 		ObjectId materialId;
-		uint8_t instanceCount;
 		float distance;
 		uint32_t lightmapChartOffset;
 		GfxBuffer* vertexBufferOverride;
 		bool isCounterClockwise;
+		bool isBatched;
 	};
 
 	struct CullerInfo
@@ -100,19 +101,18 @@ namespace Blueberry
 		return o1.distance < o2.distance;
 	}
 
-	void BindOperationsRenderers()
+	void FillPerDrawData()
 	{
 		s_PerDrawData.clear();
 		for (uint32_t i = 0; i < s_DrawingOperations.size(); ++i)
 		{
 			auto& operation = s_DrawingOperations[i];
-			PerDrawData perDrawData;
+			PerDrawData perDrawData = {};
 			perDrawData.modelMatrix = GfxDevice::GetGPUMatrix(operation.matrix);
 			perDrawData.normalMatrix = GfxDevice::GetGPUMatrix(operation.normalMatrix);
 			perDrawData.lightmapChartOffset = Vector4(static_cast<float>(operation.lightmapChartOffset), 0.0f, 0.0f, 0.0f);
 			s_PerDrawData.push_back(std::move(perDrawData));
 		}
-		PerDrawDataConstantBuffer::BindDataInstanced(s_PerDrawData.data(), s_DrawingOperations.size());
 	}
 
 	void GatherOperations(const CullingResults& results, Object* cullerObject, uint32_t index, SortingMode sortingMode, ObjectsFilter objectsFilter, uint64_t passId)
@@ -135,6 +135,7 @@ namespace Blueberry
 		uint32_t cullerIndex = 0;
 		uint32_t cullerCount = static_cast<uint32_t>(results.cullerInfos.size());
 		Matrix cullerViewMatrix;
+		Vector3 cullerViewVector;
 		for (uint32_t i = 0; i < cullerCount; ++i)
 		{
 			auto& cullerInfo = results.cullerInfos[i];
@@ -142,11 +143,12 @@ namespace Blueberry
 			{
 				cullerIndex = i;
 				cullerViewMatrix = cullerInfo.viewMatrix;
+				cullerViewVector = cullerInfo.viewVector;
 				break;
 			}
 		}
 
-		auto begin = results.cullerInfos[cullerIndex].renderers.begin();
+		auto begin = results.cullerInfos[cullerIndex].renderers.begin(); // TODO store Renderer* + TypeId
 		auto end = results.cullerInfos[cullerIndex].renderers.end();
 		for (auto it = begin; it < end; ++it)
 		{
@@ -171,8 +173,8 @@ namespace Blueberry
 				{
 					continue;
 				}
-				Matrix matrix = renderer->GetLocalToWorldMatrix();
-				Matrix normalMatrix = renderer->GetWorldToLocalMatrix();
+				Matrix matrix = meshRenderer->GetLocalToWorldMatrix();
+				Matrix normalMatrix = meshRenderer->GetWorldToLocalMatrix();
 				float distance = Vector3::Transform(meshRenderer->GetBounds().Center, cullerViewMatrix).z;
 				uint32_t lightmapChartOffset = meshRenderer->GetLightmapChartOffset();
 				uint32_t subMeshCount = mesh->GetSubMeshCount();
@@ -193,7 +195,6 @@ namespace Blueberry
 							operation.submeshIndex = static_cast<uint8_t>(i);
 							operation.material = material;
 							operation.materialId = material->GetObjectId();
-							operation.instanceCount = 1;
 							operation.distance = distance;
 							operation.lightmapChartOffset = lightmapChartOffset;
 							operation.isCounterClockwise = isCounterClockwise;
@@ -214,7 +215,6 @@ namespace Blueberry
 						operation.submeshIndex = 255;
 						operation.material = material;
 						operation.materialId = material->GetObjectId();
-						operation.instanceCount = 1;
 						operation.distance = distance;
 						operation.lightmapChartOffset = lightmapChartOffset;
 						operation.isCounterClockwise = isCounterClockwise;
@@ -239,8 +239,8 @@ namespace Blueberry
 					continue;
 				}
 				Transform* transform = skinnedMeshRenderer->GetTransform();
-				Matrix matrix = renderer->GetLocalToWorldMatrix();
-				Matrix normalMatrix = renderer->GetWorldToLocalMatrix();
+				Matrix matrix = skinnedMeshRenderer->GetLocalToWorldMatrix();
+				Matrix normalMatrix = skinnedMeshRenderer->GetWorldToLocalMatrix();
 				float distance = Vector3::Transform(skinnedMeshRenderer->GetBounds().Center, cullerViewMatrix).z;
 				uint32_t subMeshCount = mesh->GetSubMeshCount();
 				GfxBuffer* vertexBuffer = Skinning::GetVertexBuffer(skinnedMeshRenderer);
@@ -265,7 +265,6 @@ namespace Blueberry
 							operation.submeshIndex = static_cast<uint8_t>(i);
 							operation.material = material;
 							operation.materialId = material->GetObjectId();
-							operation.instanceCount = 1;
 							operation.distance = distance;
 							operation.vertexBufferOverride = vertexBuffer;
 							operation.isCounterClockwise = isCounterClockwise;
@@ -286,10 +285,40 @@ namespace Blueberry
 						operation.submeshIndex = 255;
 						operation.material = material;
 						operation.materialId = material->GetObjectId();
-						operation.instanceCount = 1;
 						operation.distance = distance;
 						operation.vertexBufferOverride = vertexBuffer;
 						operation.isCounterClockwise = isCounterClockwise;
+						s_DrawingOperations.push_back(std::move(operation));
+					}
+				}
+			}
+			else if (renderer->GetType() == ParticleRenderer::Type)
+			{
+				ParticleRenderer* particleRenderer = static_cast<ParticleRenderer*>(renderer);
+				Transform* transform = particleRenderer->GetTransform();
+				Matrix matrix = particleRenderer->GetLocalToWorldMatrix();
+				Matrix normalMatrix = particleRenderer->GetWorldToLocalMatrix();
+				Mesh* mesh = particleRenderer->GetMesh();
+				Vector3 scale = transform->GetScale();
+				bool isCounterClockwise = (scale.x * scale.y * scale.z) < 0.0f;
+
+				Material* material = GfxDrawingOperation::GetValidMaterial(particleRenderer->GetMaterial());
+				if (material != nullptr)
+				{
+					for (size_t i = 0, n = particleRenderer->GetParticleCount(); i < n; ++i)
+					{
+						ParticleData particleData = particleRenderer->GetParticleData(i, cullerViewVector);
+						DrawingOperation operation = {};
+						operation.matrix = particleData.matrix;
+						operation.normalMatrix = normalMatrix;
+						operation.mesh = mesh;
+						operation.meshId = mesh->GetObjectId();
+						operation.submeshIndex = 255;
+						operation.material = material;
+						operation.materialId = material->GetObjectId();
+						operation.distance = Vector3::Transform(particleData.worldPosition, cullerViewMatrix).z;
+						operation.isCounterClockwise = isCounterClockwise;
+						operation.isBatched = true;
 						s_DrawingOperations.push_back(std::move(operation));
 					}
 				}
@@ -304,7 +333,7 @@ namespace Blueberry
 			std::sort(s_DrawingOperations.begin(), s_DrawingOperations.end(), CompareOperationsFrontToBack);
 		}
 
-		BindOperationsRenderers();
+		FillPerDrawData();
 	}
 
 	void RenderContext::Cull(Scene* scene, CameraData& cameraData, CullingResults& results)
@@ -314,6 +343,7 @@ namespace Blueberry
 		{
 			return;
 		}
+		Transform* cameraTransform = camera->GetTransform();
 
 		results.camera = camera;
 		results.reflectionProbes.clear();
@@ -331,6 +361,7 @@ namespace Blueberry
 		CullingResults::CullerInfo cameraFrustumInfo = {};
 		cameraFrustumInfo.object = camera;
 		cameraFrustumInfo.viewMatrix = camera->GetViewMatrix();
+		cameraFrustumInfo.viewVector = Vector3::Transform(Vector3::Forward, cameraTransform->GetRotation());
 		cameraFrustum.GetPlanes(&cameraFrustumInfo.planes[0], &cameraFrustumInfo.planes[1], &cameraFrustumInfo.planes[2], &cameraFrustumInfo.planes[3], &cameraFrustumInfo.planes[4], &cameraFrustumInfo.planes[5]);
 		results.cullerInfos.push_back(cameraFrustumInfo);
 
@@ -369,6 +400,14 @@ namespace Blueberry
 			}
 		}
 
+		if (Application::IsRunning())	// TODO find a better place and run in parallel
+		{
+			for (ParticleRenderer* particleRenderer : scene->GetComponents<ParticleRenderer>())
+			{
+				particleRenderer->Simulate();
+			}
+		}
+
 		for (Light* light : scene->GetComponents<Light>())
 		{
 			Transform* transform = light->GetTransform();
@@ -397,7 +436,7 @@ namespace Blueberry
 							float planes[] = { 10.0f, 25.0f, 60.0f };
 							float grid[] = { 1.0f, 5.0f, 12.0f };
 
-							Vector3 center = camera->GetTransform()->GetPosition();
+							Vector3 center = cameraTransform->GetPosition();
 							float zRange = 100.0f;
 
 							for (int i = 0; i < 3; ++i)
@@ -445,12 +484,14 @@ namespace Blueberry
 
 								lightCullerInfo.index = i;
 								lightCullerInfo.viewMatrix = view;
+								lightCullerInfo.viewVector = forward;
 								results.cullerInfos.push_back(std::move(lightCullerInfo));
 							}
 						}
 						else
 						{
 							float planes[] = { 0.01f, 5.0f, 15.0f, 43.0f };//{ 0.01f, 5.0f, 20.0f, 100.0f };
+							Vector3 forward = Vector3::Transform(Vector3::Forward, transform->GetRotation());
 
 							for (int i = 0; i < 3; ++i)
 							{
@@ -530,9 +571,10 @@ namespace Blueberry
 								light->m_ShadowCascades[i] = Vector4(center.x, center.y, center.z, std::powf(radius, 2));
 
 								Math::GetOrthographicPlanes(viewProjection.Invert(), &lightCullerInfo.planes[0], &lightCullerInfo.planes[1], &lightCullerInfo.planes[2], &lightCullerInfo.planes[3], &lightCullerInfo.planes[4], &lightCullerInfo.planes[5]);
-
+								
 								lightCullerInfo.index = i;
 								lightCullerInfo.viewMatrix = view;
+								lightCullerInfo.viewVector = forward;
 								results.cullerInfos.push_back(std::move(lightCullerInfo));
 							}
 						}
@@ -550,6 +592,7 @@ namespace Blueberry
 						light->m_WorldToShadow[0] = view * projection;
 
 						lightCullerInfo.viewMatrix = view;
+						lightCullerInfo.viewVector = Vector3::Transform(Vector3::Forward, transform->GetRotation());
 						results.cullerInfos.push_back(std::move(lightCullerInfo));
 					}
 					else if (type == LightType::Point)
@@ -567,6 +610,7 @@ namespace Blueberry
 
 							lightCullerInfo.index = i;
 							lightCullerInfo.viewMatrix = view;
+							lightCullerInfo.viewVector = LightHelper::GetPointViewVector(i);
 							results.cullerInfos.push_back(std::move(lightCullerInfo));
 						}
 					}
@@ -622,21 +666,21 @@ namespace Blueberry
 
 	void RenderContext::DrawRenderers(CullingResults& results, DrawingSettings& drawingSettings)
 	{
-		if (s_IndexBuffer == nullptr)
+		if (s_InstanceBuffer == nullptr)
 		{
 			for (uint32_t i = 0; i < INSTANCE_BUFFER_SIZE; ++i)
 			{
 				s_Indices[i] = i;
 			}
 
-			BufferProperties indexBufferProperties = {};
-			indexBufferProperties.elementCount = INSTANCE_BUFFER_SIZE;
-			indexBufferProperties.elementSize = sizeof(uint32_t);
-			indexBufferProperties.data = s_Indices;
-			indexBufferProperties.dataSize = INSTANCE_BUFFER_SIZE * sizeof(uint32_t);
-			indexBufferProperties.usageFlags = BufferUsageFlags::VertexBuffer;
+			BufferProperties instanceBufferProperties = {};
+			instanceBufferProperties.elementCount = INSTANCE_BUFFER_SIZE;
+			instanceBufferProperties.elementSize = sizeof(uint32_t);
+			instanceBufferProperties.data = s_Indices;
+			instanceBufferProperties.dataSize = INSTANCE_BUFFER_SIZE * sizeof(uint32_t);
+			instanceBufferProperties.usageFlags = BufferUsageFlags::VertexBuffer;
 
-			GfxDevice::CreateBuffer(indexBufferProperties, s_IndexBuffer);
+			GfxDevice::CreateBuffer(instanceBufferProperties, s_InstanceBuffer);
 		}
 
 		GatherOperations(results, s_CurrentCuller, s_CurrentCullerIndex, drawingSettings.sortingMode, drawingSettings.objectsFilter, drawingSettings.passId);
@@ -652,9 +696,12 @@ namespace Blueberry
 		}
 
 		// Draw meshes
-		uint32_t operationCount = static_cast<uint32_t>(s_DrawingOperations.size());
-		for (uint32_t i = 0; i < operationCount;)
+		for (size_t i = 0; i < s_DrawingOperations.size(); ++i)
 		{
+			if ((i % INSTANCE_BUFFER_SIZE) == 0)
+			{
+				PerDrawDataConstantBuffer::BindDataInstanced(s_PerDrawData.data() + i, std::min(s_DrawingOperations.size() - i, static_cast<size_t>(INSTANCE_BUFFER_SIZE)));
+			}
 			auto& operation = s_DrawingOperations[i];
 			if (drawingSettings.useGI)
 			{
@@ -674,17 +721,24 @@ namespace Blueberry
 					}
 				}
 			}
-			if (operation.submeshIndex == 255)
+			if (operation.isBatched)
 			{
-				GfxDevice::Draw(GfxDrawingOperation(operation.mesh, operation.vertexBufferOverride, operation.material, drawingSettings.passId, s_IndexBuffer, i, operation.instanceCount, operation.isCounterClockwise));
+				MeshBatch::Draw(operation.matrix, operation.normalMatrix, operation.mesh, operation.material, drawingSettings.passId);
 			}
 			else
 			{
-				auto& subMesh = operation.mesh->GetSubMesh(operation.submeshIndex);
-				GfxDevice::Draw(GfxDrawingOperation(operation.mesh, operation.vertexBufferOverride, operation.material, subMesh.GetIndexCount(), subMesh.GetIndexStart(), operation.mesh->GetVertexCount(), drawingSettings.passId, s_IndexBuffer, i, operation.instanceCount, operation.isCounterClockwise));
+				if (operation.submeshIndex == 255)
+				{
+					GfxDevice::Draw(GfxDrawingOperation(operation.mesh, operation.vertexBufferOverride, operation.material, drawingSettings.passId, s_InstanceBuffer, i % INSTANCE_BUFFER_SIZE, 1, operation.isCounterClockwise));
+				}
+				else
+				{
+					auto& subMesh = operation.mesh->GetSubMesh(operation.submeshIndex);
+					GfxDevice::Draw(GfxDrawingOperation(operation.mesh, operation.vertexBufferOverride, operation.material, subMesh.GetIndexCount(), subMesh.GetIndexStart(), operation.mesh->GetVertexCount(), drawingSettings.passId, s_InstanceBuffer, i % INSTANCE_BUFFER_SIZE, 1, operation.isCounterClockwise));
+				}
 			}
-			i += operation.instanceCount;
 		}
+		MeshBatch::Flush();
 	}
 
 	void RenderContext::DrawCanvases(CullingResults& results)

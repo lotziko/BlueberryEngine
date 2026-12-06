@@ -4,6 +4,7 @@
 #include "Blueberry\Graphics\Texture.h"
 #include "Blueberry\Graphics\Texture2D.h"
 #include "Blueberry\Graphics\GfxTexture.h"
+#include "Blueberry\Graphics\GfxDevice.h"
 #include "Blueberry\Graphics\DefaultTextures.h"
 #include "Blueberry\Core\ClassDB.h"
 #include "Blueberry\Tools\CRCHelper.h"
@@ -16,12 +17,27 @@ namespace Blueberry
 		DEFINE_FIELD(TextureData, m_Texture, BindingType::ObjectPtr, FieldOptions().SetObjectType(&Texture::Type))
 	}
 
+	DATA_DEFINITION(IntegerData)
+	{
+		DEFINE_FIELD(IntegerData, m_Name, BindingType::String, FieldOptions())
+		DEFINE_FIELD(IntegerData, m_Value, BindingType::Int, FieldOptions())
+	}
+
+	DATA_DEFINITION(FloatData)
+	{
+		DEFINE_FIELD(FloatData, m_Name, BindingType::String, FieldOptions())
+		DEFINE_FIELD(FloatData, m_Value, BindingType::Float, FieldOptions())
+	}
+
 	OBJECT_DEFINITION(Material, Object)
 	{
 		DEFINE_BASE_FIELDS(Material, Object)
 		DEFINE_FIELD(Material, m_Shader, BindingType::ObjectPtr, FieldOptions().SetObjectType(&Shader::Type))
 		DEFINE_FIELD(Material, m_Textures, BindingType::DataList, FieldOptions().SetObjectType(&TextureData::Type))
+		DEFINE_FIELD(Material, m_Integers, BindingType::DataList, FieldOptions().SetObjectType(&IntegerData::Type))
+		DEFINE_FIELD(Material, m_Floats, BindingType::DataList, FieldOptions().SetObjectType(&FloatData::Type))
 		DEFINE_FIELD(Material, m_ActiveKeywords, BindingType::StringList, FieldOptions())
+		DEFINE_FIELD(Material, m_RenderQueue, BindingType::Enum, FieldOptions().SetEnumHint("Opaque,AlphaClip,Transparent"))
 	}
 
 	const String& TextureData::GetName()
@@ -44,6 +60,46 @@ namespace Blueberry
 		m_Texture = texture;
 	}
 
+	const String& IntegerData::GetName()
+	{
+		return m_Name;
+	}
+
+	void IntegerData::SetName(const String& name)
+	{
+		m_Name = name;
+	}
+
+	int32_t IntegerData::GetValue()
+	{
+		return m_Value;
+	}
+
+	void IntegerData::SetValue(int32_t value)
+	{
+		m_Value = value;
+	}
+
+	const String& FloatData::GetName()
+	{
+		return m_Name;
+	}
+
+	void FloatData::SetName(const String& name)
+	{
+		m_Name = name;
+	}
+
+	float FloatData::GetValue()
+	{
+		return m_Value;
+	}
+
+	void FloatData::SetValue(float value)
+	{
+		m_Value = value;
+	}
+
 	void Material::OnPropertiesChanged()
 	{
 		ApplyProperties();
@@ -56,20 +112,9 @@ namespace Blueberry
 		return material;
 	}
 
-	void Material::SetTexture(size_t id, Texture* texture)
-	{
-		ApplyTextureBinding(id, texture);
-		m_Crc = UINT32_MAX;
-	}
-
-	void Material::SetTexture(String name, Texture* texture)
-	{
-		SetTexture(TO_HASH(name), texture);
-	}
-
 	Shader* Material::GetShader()
 	{
-		if (m_BindedTextures.size() < m_Textures.size())
+		if (m_IsPropertiesDirty)
 		{
 			ApplyProperties();
 		}
@@ -79,14 +124,18 @@ namespace Blueberry
 
 	void Material::SetShader(Shader* shader)
 	{
-		if (m_Shader.IsValid())
+		if (m_Shader != shader)
 		{
-			m_Shader->m_Dependencies.erase(m_ObjectId);
-		}
-		m_Shader = shader;
-		if (m_Shader.IsValid())
-		{
-			m_Shader->m_Dependencies.emplace(m_ObjectId);
+			if (m_Shader.IsValid())
+			{
+				m_Shader->m_Dependencies.erase(m_ObjectId);
+			}
+			m_Shader = shader;
+			ApplyProperties();
+			if (m_Shader.IsValid())
+			{
+				m_Shader->m_Dependencies.emplace(m_ObjectId);
+			}
 		}
 	}
 
@@ -95,11 +144,11 @@ namespace Blueberry
 		if (m_Shader.IsValid())
 		{
 			m_Shader->m_Dependencies.emplace(m_ObjectId);
+			m_IsPropertiesDirty = false;
 		}
-		FillTextureMap();
-		m_Crc = UINT32_MAX;
+		FillData();
+		m_PipelineStateCrc = UINT32_MAX;
 		m_ActiveKeywordsMask = UINT32_MAX;
-		m_IsOpaque = 0;
 	}
 
 	const ShaderData* Material::GetShaderData()
@@ -119,7 +168,13 @@ namespace Blueberry
 	void Material::AddTextureData(const TextureData& data)
 	{
 		m_Textures.emplace_back(data);
-		FillTextureMap();
+		FillData();
+	}
+
+	void Material::AddFloatData(const FloatData& data)
+	{
+		m_Floats.emplace_back(data);
+		FillData();
 	}
 
 	bool Material::HasKeyword(const String& keyword)
@@ -139,7 +194,6 @@ namespace Blueberry
 			m_ActiveKeywords.push_back(keyword);
 		}
 		m_ActiveKeywordsMask = UINT32_MAX;
-		m_IsOpaque = 0;
 	}
 
 	uint32_t Material::GetActiveKeywordsMask()
@@ -151,20 +205,45 @@ namespace Blueberry
 		return m_ActiveKeywordsMask;
 	}
 
-	uint32_t Material::GetCRC()
+	RenderQueue Material::GetRenderQueue() const
 	{
-		if (m_Crc == UINT32_MAX)
+		return m_RenderQueue;
+	}
+
+	void Material::SetRenderQueue(RenderQueue renderQueue)
+	{
+		m_RenderQueue = renderQueue;
+	}
+
+	bool Material::HasProperty(const String& name)
+	{
+		for (auto& textureData : m_Textures)
 		{
-			m_Crc = 0;
-			m_Crc = CRCHelper::Calculate(m_Shader->m_ObjectId, m_Crc);
-			m_Crc = CRCHelper::Calculate(m_Shader->m_UpdateCount, m_Crc);
+			if (textureData.m_Name == name)
+			{
+				return true;
+			}
 		}
-		return m_Crc;
+		for (auto& integerData : m_Integers)
+		{
+			if (integerData.m_Name == name)
+			{
+				return true;
+			}
+		}
+		for (auto& floatData : m_Floats)
+		{
+			if (floatData.m_Name == name)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	Texture* Material::GetTexture(size_t id)
 	{
-		if (m_BindedTextures.size() < m_Textures.size())
+		if (m_IsPropertiesDirty)
 		{
 			ApplyProperties();
 		}
@@ -179,13 +258,143 @@ namespace Blueberry
 		return nullptr;
 	}
 
-	bool Material::IsOpaque()
+	Texture* Material::GetTexture(const String& name)
 	{
-		if (m_IsOpaque == 0)
+		return GetTexture(TO_HASH(name));
+	}
+
+	void Material::SetTexture(size_t id, Texture* texture)
+	{
+		ApplyTextureBinding(id, texture);
+	}
+
+	void Material::SetTexture(const String& name, Texture* texture)
+	{
+		SetTexture(TO_HASH(name), texture);
+	}
+
+	int32_t Material::GetInteger(size_t id)
+	{
+		if (m_IsPropertiesDirty)
 		{
-			m_IsOpaque = HasKeyword("ALPHACLIP") ? 2 : 1;
+			ApplyProperties();
 		}
-		return m_IsOpaque == 1;
+
+		for(auto& binding : m_BindedIntegers)
+		{
+			if (binding.id == id)
+			{
+				return binding.value;
+			}
+		}
+		return 0;
+	}
+
+	int32_t Material::GetInteger(const String& name)
+	{
+		return GetInteger(TO_HASH(name));
+	}
+
+	void Material::SetInteger(size_t id, int32_t value)
+	{
+		ApplyIntegerBinding(id, value);
+	}
+
+	void Material::SetInteger(const String& name, int32_t value)
+	{
+		SetInteger(TO_HASH(name), value);
+	}
+
+	float Material::GetFloat(size_t id)
+	{
+		if (m_IsPropertiesDirty)
+		{
+			ApplyProperties();
+		}
+		
+		for (auto& binding : m_BindedFloats)
+		{
+			if (binding.id == id)
+			{
+				return binding.value;
+			}
+		}
+		return 0.0f;
+	}
+
+	float Material::GetFloat(const String& name)
+	{
+		return GetFloat(TO_HASH(name));
+	}
+
+	void Material::SetFloat(size_t id, float value)
+	{
+		ApplyFloatBinding(id, value);
+	}
+
+	void Material::SetFloat(const String& name, float value)
+	{
+		SetFloat(TO_HASH(name), value);
+	}
+
+	uint32_t Material::GetPropertiesCRC()
+	{
+		if (m_IsPropertiesDirty)
+		{
+			ApplyProperties();
+		}
+
+		if (m_PropertiesCrc == UINT32_MAX)
+		{
+			m_PropertiesCrc = 0;
+			for (auto& binding : m_BindedTextures)
+			{
+				m_PropertiesCrc = CRCHelper::Calculate(binding.index, m_PropertiesCrc);
+			}
+			for (auto& binding : m_BindedFloats)
+			{
+				m_PropertiesCrc = CRCHelper::Calculate(binding.value, m_PropertiesCrc);
+			}
+			for (auto& binding : m_BindedIntegers)
+			{
+				if (binding.override == ShaderOverride::None)
+				{
+					m_PropertiesCrc = CRCHelper::Calculate(binding.value, m_PropertiesCrc);
+				}
+			}
+		}
+		return m_PropertiesCrc;
+	}
+
+	uint32_t Material::GetPipelineStateCRC()
+	{
+		if (m_IsPropertiesDirty)
+		{
+			ApplyProperties();
+		}
+
+		if (m_PipelineStateCrc == UINT32_MAX)
+		{
+			m_PipelineStateCrc = 0;
+			m_PipelineStateCrc = CRCHelper::Calculate(m_Shader->m_ObjectId, m_PipelineStateCrc);
+			m_PipelineStateCrc = CRCHelper::Calculate(m_Shader->m_UpdateCount, m_PipelineStateCrc);
+			m_PipelineStateCrc = CRCHelper::Calculate(m_Overrides.data(), m_Overrides.size() * sizeof(int32_t), m_PipelineStateCrc);
+		}
+		return m_PipelineStateCrc;
+	}
+
+	GfxBuffer* Material::GetPerMaterialDataBuffer()
+	{
+		if (m_PerMaterialDataBuffer == nullptr)
+		{
+			BufferProperties bufferProperties = {};
+			bufferProperties.elementCount = 32;
+			bufferProperties.elementSize = sizeof(Vector4);
+			bufferProperties.usageFlags = BufferUsageFlags::ConstantBuffer;
+
+			GfxDevice::CreateBuffer(bufferProperties, m_PerMaterialDataBuffer);
+		}
+		return m_PerMaterialDataBuffer;
 	}
 
 	void Material::OnNotify(void* args)
@@ -200,45 +409,72 @@ namespace Blueberry
 				if (binding.objectId == objectId)
 				{
 					binding.index = texture->Get()->GetIndex();
-					break;
+					m_PropertiesCrc = UINT32_MAX;
+					return;
 				}
 			}
 		}
 		else
 		{
-			m_Crc = UINT32_MAX;
+			m_PipelineStateCrc = UINT32_MAX;
+			m_IsPropertiesDirty = true;
 		}
 	}
 
-	void Material::FillTextureMap()
+	void Material::FillData()
 	{
+		memset(m_Overrides.data(), 0, m_Overrides.size() * sizeof(int32_t));
+		// TODO do this only if something with shader changed
 		if (m_Shader.IsValid())
 		{
 			for (auto& property : m_Shader->GetData().GetProperties())
 			{
-				if (property.GetType() == PropertyData::PropertyType::Texture)
+				PropertyData::PropertyType type = property.GetType();
+				if (type == PropertyData::PropertyType::Float)
 				{
-					size_t key = TO_HASH(property.GetName());
+					size_t id = TO_HASH(property.GetName());
+					ApplyFloatBinding(id, property.GetDefaultFloatValue());
+				}
+				else if (type == PropertyData::PropertyType::Integer)
+				{
+					size_t id = TO_HASH(property.GetName());
+					ApplyIntegerBinding(id, property.GetDefaultIntegerValue());
+				}
+				else if (type == PropertyData::PropertyType::Texture)
+				{
+					size_t id = TO_HASH(property.GetName());
 					Texture* texture = DefaultTextures::GetTexture(property.GetDefaultTextureName(), property.GetTextureDimension());
 					if (texture != nullptr)
 					{
-						ApplyTextureBinding(key, texture);
+						ApplyTextureBinding(id, texture);
 					}
 				}
 			}
 		}
-		for (auto const& texture : m_Textures)
+		for (auto const& textureData : m_Textures)
 		{
-			if (texture.m_Texture.IsValid())
+			if (textureData.m_Texture.IsValid())
 			{
-				size_t key = TO_HASH(texture.m_Name);
-				Texture* tex = texture.m_Texture.Get();
-				ApplyTextureBinding(key, tex);
-				if (tex->GetState() == ObjectState::Default)
+				size_t key = TO_HASH(textureData.m_Name);
+				Texture* texture = textureData.m_Texture.Get();
+				ApplyTextureBinding(key, texture);
+				if (texture->GetState() == ObjectState::Default)
 				{
-					tex->m_Dependencies.emplace(m_ObjectId);
+					texture->m_Dependencies.emplace(m_ObjectId);
 				}
 			}
+		}
+		for (auto const& integerData : m_Integers)
+		{
+			size_t key = TO_HASH(integerData.m_Name);
+			int32_t value = integerData.m_Value;
+			ApplyIntegerBinding(key, value);
+		}
+		for (auto const& floatData : m_Floats)
+		{
+			size_t key = TO_HASH(floatData.m_Name);
+			float value = floatData.m_Value;
+			ApplyFloatBinding(key, value);
 		}
 	}
 
@@ -253,9 +489,8 @@ namespace Blueberry
 
 	void Material::ApplyTextureBinding(size_t id, Texture* texture)
 	{
-		for (size_t i = 0; i < m_BindedTextures.size(); ++i)
+		for (auto& binding : m_BindedTextures)
 		{
-			auto& binding = m_BindedTextures[i];
 			if (binding.id == id)
 			{
 				binding.objectId = texture->GetObjectId();
@@ -264,5 +499,51 @@ namespace Blueberry
 			}
 		}
 		m_BindedTextures.push_back({ id, texture->GetObjectId(), texture->Get()->GetIndex() });
+	}
+
+	void Material::ApplyIntegerBinding(size_t id, int32_t value)
+	{
+		for (auto& binding : m_BindedIntegers)
+		{
+			if (binding.id == id)
+			{
+				binding.value = value;
+				if (binding.override != ShaderOverride::None)
+				{
+					m_Overrides[static_cast<int32_t>(binding.override)] = value + 1;
+					m_PipelineStateCrc = UINT32_MAX;
+				}
+				else
+				{
+					m_PropertiesCrc = UINT32_MAX;
+				}
+				return;
+			}
+		}
+		ShaderOverride override = m_Shader->GetOverride(id);
+		if (override != ShaderOverride::None)
+		{
+			m_Overrides[static_cast<int32_t>(override)] = value + 1;
+			m_PipelineStateCrc = UINT32_MAX;
+		}
+		else
+		{
+			m_PropertiesCrc = UINT32_MAX;
+		}
+		m_BindedIntegers.push_back({ id, value, override });
+	}
+
+	void Material::ApplyFloatBinding(size_t id, float value)
+	{
+		m_PropertiesCrc = UINT32_MAX;
+		for (auto& binding : m_BindedFloats)
+		{
+			if (binding.id == id)
+			{
+				binding.value = value;
+				return;
+			}
+		}
+		m_BindedFloats.push_back({ id, value });
 	}
 }

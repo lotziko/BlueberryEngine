@@ -12,11 +12,37 @@ namespace Blueberry
 	class GfxShaderDX11 : public BaseType
 	{
 	protected:
+		struct ConstantBufferSlot
+		{
+			size_t id;
+			uint8_t cbvIndex;
+		};
+
+		struct TextureSRVSamplerSlot
+		{
+			size_t id;
+			uint8_t srvIndex;
+			uint8_t samplerIndex;
+		};
+
+		struct StaticSamplerSlot
+		{
+			FilterMode filterMode;
+			WrapMode wrapMode;
+			uint8_t samplerIndex;
+		};
+
+		struct BufferSRVSlot
+		{
+			size_t id;
+			uint8_t srvIndex;
+		};
+
 		ComPtr<ShaderType> m_Shader = nullptr;
-		List<std::pair<size_t, uint8_t>> m_ConstantBufferSlots = {};
-		List<std::pair<size_t, std::pair<uint8_t, uint8_t>>> m_TextureSRVSamplerSlots = {};
-		List<std::tuple<FilterMode, WrapMode, uint32_t>> m_StaticSamplerSlots = {};
-		List<std::pair<size_t, uint8_t>> m_BufferSRVSlots = {};
+		List<ConstantBufferSlot> m_ConstantBufferSlots = {};
+		List<TextureSRVSamplerSlot> m_TextureSRVSamplerSlots = {};
+		List<StaticSamplerSlot> m_StaticSamplerSlots = {};
+		List<BufferSRVSlot> m_BufferSRVSlots = {};
 
 		friend class GfxDeviceDX11;
 		friend class GfxRenderStateCacheDX11;
@@ -54,6 +80,16 @@ namespace Blueberry
 	{
 	public:
 		bool Initialize(ID3D11Device* device, const ByteData& fragmentData);
+
+	private:
+		struct FieldSlot
+		{
+			size_t id;
+			UINT offset;
+		};
+
+		List<FieldSlot> m_FieldSlots = {};
+		uint8_t m_PerMaterialDataCbvIndex = UINT8_MAX;
 
 		friend class GfxDeviceDX11;
 		friend class GfxRenderStateCacheDX11;

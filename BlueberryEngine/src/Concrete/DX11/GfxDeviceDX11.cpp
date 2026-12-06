@@ -396,6 +396,19 @@ namespace Blueberry
 		{
 			m_DeviceContext->PSSetShader(renderState.pixelShader, NULL, 0);
 		}
+		if (renderState.rasterizerState != m_RenderState.rasterizerState)
+		{
+			m_DeviceContext->RSSetState(renderState.rasterizerState);
+		}
+		if (renderState.depthStencilState != m_RenderState.depthStencilState)
+		{
+			m_DeviceContext->OMSetDepthStencilState(renderState.depthStencilState, 0);
+		}
+		if (renderState.blendState != m_RenderState.blendState)
+		{
+			const float blendFactor[4] = { 0.f, 0.f, 0.f, 0.f };
+			m_DeviceContext->OMSetBlendState(renderState.blendState, blendFactor, 0xffffffff);
+		}
 		for (uint32_t i = 0; i < D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT / 4; ++i)
 		{
 			// Maybe bind all at once?
@@ -435,19 +448,6 @@ namespace Blueberry
 			}
 		}
 
-		if (renderState.rasterizerState != m_RenderState.rasterizerState)
-		{
-			m_DeviceContext->RSSetState(renderState.rasterizerState);
-		}
-		if (renderState.depthStencilState != m_RenderState.depthStencilState)
-		{
-			m_DeviceContext->OMSetDepthStencilState(renderState.depthStencilState, 0);
-		}
-		if (renderState.blendState != m_RenderState.blendState)
-		{
-			const float blendFactor[4] = { 0.f, 0.f, 0.f, 0.f };
-			m_DeviceContext->OMSetBlendState(renderState.blendState, blendFactor, 0xffffffff);
-		}
 		if (m_Topology != operation.topology)
 		{
 			m_Topology = operation.topology;

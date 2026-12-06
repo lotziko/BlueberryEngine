@@ -105,16 +105,26 @@ float4 SampleTexture2D(uint textureIndex, uint samplerIndex, float2 uv)
 	return texture.Sample(sampler, uv);
 }
 
-#define MATERIAL_BEGIN													cbuffer PerMaterialData : register(b0, space1) {
+#define MATERIAL_BEGIN													cbuffer PerMaterialData {
 #define MATERIAL_END													}
-#define TEXTURE2D_MATERIAL(textureName)									uint textureName
-#define SAMPLER_MATERIAL(samplerName)									uint samplerName
-#define SAMPLE_TEXTURE2D_MATERIAL(textureName, samplerName, coord2)		SampleTexture2D(textureName, samplerName, coord2)
+#define FIELDS_BEGIN
+#define FIELDS_END
+#define TEXTURES_BEGIN
+#define TEXTURES_END
+#define FIELD_MATERIAL(fieldType, fieldName)							fieldType fieldName;
+#define TEXTURE2D_MATERIAL(textureName)									uint textureName##_Bindless
+#define SAMPLER_MATERIAL(samplerName)									uint samplerName##_Bindless
+#define SAMPLE_TEXTURE2D_MATERIAL(textureName, samplerName, coord2)		SampleTexture2D(textureName##_Bindless, samplerName##_Bindless, coord2)
 
 #else
 
 #define MATERIAL_BEGIN
 #define MATERIAL_END
+#define FIELDS_BEGIN													cbuffer PerMaterialData {
+#define FIELDS_END														}
+#define TEXTURES_BEGIN
+#define TEXTURES_END
+#define FIELD_MATERIAL(fieldType, fieldName)							fieldType fieldName;
 #define TEXTURE2D_MATERIAL(textureName)									Texture2D textureName
 #define SAMPLER_MATERIAL(samplerName)									SamplerState samplerName
 #define SAMPLE_TEXTURE2D_MATERIAL(textureName, samplerName, coord2)		textureName.Sample(samplerName, coord2)

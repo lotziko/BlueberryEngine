@@ -24,6 +24,19 @@ namespace Blueberry
 		uint32_t m_MaxMask = 1;
 	};
 
+	enum class ShaderOverride
+	{
+		None = -1,
+		CullMode,
+		SrcBlendColor,
+		SrcBlendAlpha,
+		DstBlendColor,
+		DstBlendAlpha,
+		BlendOperation,
+		ZTest,
+		ZWrite
+	};
+
 	class BB_API PropertyData : public Data
 	{
 		DATA_DECLARATION(PropertyData)
@@ -33,7 +46,7 @@ namespace Blueberry
 		{
 			Texture,
 			Float,
-			Int,
+			Integer,
 			Vector,
 			Color,
 		};
@@ -54,12 +67,24 @@ namespace Blueberry
 		TextureDimension GetTextureDimension() const;
 		void SetTextureDimension(TextureDimension dimension);
 
+		int32_t GetDefaultIntegerValue() const;
+		void SetDefaultIntegerValue(int32_t value);
+
+		float GetDefaultFloatValue() const;
+		void SetDefaultFloatValue(float value);
+
+		ShaderOverride GetShaderOverride() const;
+		void SetShaderOverride(ShaderOverride shaderOverride);
+
 	private:
 		String m_Name;
 		PropertyType m_Type = PropertyType::Float;
 
 		String m_DefaultTextureName;
 		TextureDimension m_TextureDimension = TextureDimension::Texture2D;
+		int32_t m_DefaultIntegerValue = 0;
+		Vector4 m_DefaultVectorValue = Vector4::Zero;
+		ShaderOverride m_ShaderOverride = ShaderOverride::None;
 	};
 
 	class BB_API PassData : public Data
@@ -88,6 +113,9 @@ namespace Blueberry
 		BlendMode GetBlendDstAlpha() const;
 		void SetBlendDst(BlendMode blendDst);
 		void SetBlendDst(BlendMode blendDstColor, BlendMode blendDstAlpha);
+
+		BlendOperation GetBlendOperation() const;
+		void SetBlendOperation(BlendOperation blendOperation);
 
 		ZTest GetZTest() const;
 		void SetZTest(ZTest zTest);
@@ -118,8 +146,10 @@ namespace Blueberry
 		BlendMode m_DstBlendColor = BlendMode::Zero;
 		BlendMode m_SrcBlendAlpha = BlendMode::One;
 		BlendMode m_DstBlendAlpha = BlendMode::Zero;
+		BlendOperation m_BlendOperation = BlendOperation::Add;
 		ZTest m_ZTest = ZTest::LessEqual;
 		ZWrite m_ZWrite = ZWrite::On;
+		size_t m_OverrideNameHashes[8];
 		List<String> m_VertexKeywords;
 		List<String> m_FragmentKeywords;
 		uint32_t m_VertexOffset = 0;
@@ -145,11 +175,16 @@ namespace Blueberry
 		void SetPasses(const List<PassData>& passes);
 
 		const List<PropertyData>& GetProperties() const;
+		PropertyData& GetProperty(const String& name);
 		void SetProperties(const List<PropertyData>& properties);
+
+		ShaderOverride GetOverride(size_t id);
 
 	private:
 		List<PassData> m_Passes;
 		List<PropertyData> m_Properties;
+
+		List<std::pair<size_t, ShaderOverride>> m_Overrides;
 	};
 
 	struct VariantsData
@@ -189,6 +224,7 @@ namespace Blueberry
 
 	private:
 		const ShaderVariant GetVariant(uint32_t vertexKeywordFlags, uint32_t fragmentKeywordFlags, size_t index);
+		ShaderOverride GetOverride(size_t id);
 		void IncrementUpdateCount();
 
 	private:

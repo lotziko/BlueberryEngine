@@ -5,6 +5,7 @@
 #include "Blueberry\Core\Layer.h"
 #include "Blueberry\Graphics\GfxDevice.h"
 #include "Blueberry\Graphics\Renderer2D.h"
+#include "Blueberry\Graphics\MeshBatch.h"
 #include "Blueberry\Core\Time.h"
 
 #include <chrono>
@@ -35,6 +36,12 @@ namespace Blueberry
 			return false;
 		}
 
+		if (!MeshBatch::Initialize())
+		{
+			BB_ERROR("Failed to initialize MeshBatch.");
+			return false;
+		}
+
 		ObjectDB::Initialize();
 		return true;
 	}
@@ -44,6 +51,7 @@ namespace Blueberry
 		delete m_LayerStack;
 		ObjectDB::Shutdown();
 		Renderer2D::Shutdown();
+		MeshBatch::Shutdown();
 		GfxDevice::Shutdown();
 		delete m_Window;
 	}

@@ -113,6 +113,11 @@ namespace Blueberry
 		}
 	}
 
+	Vector3 LightHelper::GetPointViewVector(uint8_t slice)
+	{
+		return s_PointLightDirection[slice];
+	}
+
 	Vector4 LightHelper::GetAttenuation(LightType type, float lightRange, float spotOuterAngle, float spotInnerAngle)
 	{
 		Vector4 lightAttenuation = Vector4(0.0f, 1.0f, 0.0f, 1.0f);

@@ -6,7 +6,7 @@ namespace Blueberry
 {
 	class Scene;
 	class Camera;
-	class Texture;
+	class Shader;
 	class Material;
 	class Transform;
 	class Component;
@@ -33,7 +33,9 @@ namespace Blueberry
 		static void GenerateCache(Scene* scene);
 
 	private:
-		static Material* s_IconMaterial;
 		static List<IconInfo> s_IconsCache;
+		static Shader* s_IconShader;
+		static Dictionary<ObjectId, Material*> s_IconMaterials;
+		static uint32_t s_SceneIndex;
 	};
 }

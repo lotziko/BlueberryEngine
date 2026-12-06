@@ -12,9 +12,9 @@ namespace Blueberry
 
 	OBJECT_DEFINITION(ProbeVolumeInfo, Object)
 	{
-		DEFINE_FIELD(ProbeVolumeInfo, m_Size, BindingType::Vector3Int, FieldOptions())
-		DEFINE_FIELD(ProbeVolumeInfo, m_Bricks, BindingType::DataList, FieldOptions().SetObjectType(&ProbeVolumeBrickData::Type))
-		DEFINE_FIELD(ProbeVolumeInfo, m_Colors, BindingType::ByteData, FieldOptions())
+		DEFINE_FIELD(ProbeVolumeInfo, m_Size, BindingType::Vector3Int, FieldOptions().SetVisibility(VisibilityType::NonExposed))
+		DEFINE_FIELD(ProbeVolumeInfo, m_Bricks, BindingType::DataList, FieldOptions().SetObjectType(&ProbeVolumeBrickData::Type).SetVisibility(VisibilityType::NonExposed))
+		DEFINE_FIELD(ProbeVolumeInfo, m_Colors, BindingType::ByteData, FieldOptions().SetVisibility(VisibilityType::NonExposed))
 		DEFINE_PREFER_BINARY()
 	}
 

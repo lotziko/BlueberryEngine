@@ -39,31 +39,27 @@ namespace Blueberry
 	const GfxRenderStateDX11 GfxRenderStateCacheDX11::GetState(Material* material, uint64_t passId, VertexLayout* meshLayout, uint32_t depthBias, float slopeDepthBias, bool isCounterClockwise, bool isSolid)
 	{
 		uint64_t keywordMask = static_cast<uint64_t>(Shader::GetActiveKeywordsMask()) | (static_cast<uint64_t>(material->GetActiveKeywordsMask()) << 32);
-		ObjectId objectId = material->GetObjectId(); // Maybe also use shader id to be able to switch it
-		uint32_t crc = material->GetCRC();
+		ObjectId materialId = material->GetObjectId(); // Maybe also use shader id to be able to switch it
+		uint32_t meshLayoutCrc = meshLayout->GetCrc();
+		uint32_t pipelineStateCrc = material->GetPipelineStateCRC();
 
 		GfxRenderStateDX11 renderState;
-		GfxRenderStateKeyDX11 key = { keywordMask, passId, objectId, depthBias, slopeDepthBias, isCounterClockwise, isSolid };
+		GfxRenderStateKeyDX11 key = { keywordMask, passId, materialId, meshLayoutCrc, depthBias, slopeDepthBias, isCounterClockwise, isSolid };
 		auto it = m_RenderStates.find(key);
-		if (it != m_RenderStates.end() && crc == it->second.first.crc)
+		if (it != m_RenderStates.end() && it->second.second.pipelineStateCrc == pipelineStateCrc)
 		{
 			renderState = it->second.first;
 			FillRenderState(material, renderState, it->second.second);
 		}
 		else
 		{
-			uint32_t size = static_cast<uint32_t>(m_RenderStates.size());
-			if (size > 4096)
-			{
-				m_RenderStates.clear();
-			}
 			renderState = {};
 			GfxPassData passData = GetPassData(material, passId);
 			renderState.isValid = passData.isValid;
-			renderState.crc = crc;
 
-			if (!renderState.isValid)
+			if (!passData.isValid)
 			{
+				renderState.isValid = false;
 				return renderState;
 			}
 
@@ -71,8 +67,13 @@ namespace Blueberry
 			auto dxGeometryShader = static_cast<GfxGeometryShaderDX11*>(passData.geometryShader);
 			auto dxFragmentShader = static_cast<GfxFragmentShaderDX11*>(passData.fragmentShader);
 
-			renderState.dxVertexShader = dxVertexShader;
+			renderState.inputLayout = GetLayout(dxVertexShader, meshLayout);
 			renderState.vertexShader = dxVertexShader->m_Shader.Get();
+			renderState.geometryShader = dxGeometryShader == nullptr ? nullptr : dxGeometryShader->m_Shader.Get();
+			renderState.pixelShader = dxFragmentShader->m_Shader.Get();
+			renderState.rasterizerState = m_Device->GetRasterizerState(passData.cullMode, depthBias, slopeDepthBias, isCounterClockwise, isSolid);
+			renderState.depthStencilState = m_Device->GetDepthStencilState(passData.zTest, passData.zWrite);
+			renderState.blendState = m_Device->GetBlendState(passData.blendSrcColor, passData.blendSrcAlpha, passData.blendDstColor, passData.blendDstAlpha);
 
 			GfxBindingStateDX11 bindingState = {};
 			List<size_t> usedTextures = {};
@@ -83,9 +84,9 @@ namespace Blueberry
 				uint32_t offset = 0;
 				for (auto it1 = m_Device->m_BindedBuffers.begin(); it1 < m_Device->m_BindedBuffers.end(); ++it1, ++offset)
 				{
-					if (it1->id == it->first)
+					if (it1->id == it->id)
 					{
-						bindingState.vertexBuffers.push_back({ offset, true, it->second, UINT8_MAX });
+						bindingState.vertexBuffers.push_back({ offset, true, it->cbvIndex, UINT8_MAX });
 						break;
 					}
 				}
@@ -97,9 +98,9 @@ namespace Blueberry
 				uint32_t offset = 0;
 				for (auto it1 = m_Device->m_BindedBuffers.begin(); it1 < m_Device->m_BindedBuffers.end(); ++it1, ++offset)
 				{
-					if (it1->id == it->first)
+					if (it1->id == it->id)
 					{
-						bindingState.vertexBuffers.push_back({ offset, true, UINT8_MAX, it->second });
+						bindingState.vertexBuffers.push_back({ offset, true, UINT8_MAX, it->srvIndex });
 						break;
 					}
 				}
@@ -108,11 +109,11 @@ namespace Blueberry
 			// Vertex material textures
 			for (auto it = dxVertexShader->m_TextureSRVSamplerSlots.begin(); it != dxVertexShader->m_TextureSRVSamplerSlots.end(); it++)
 			{
-				uint32_t offset = GetTextureSlot(material, it->first);
+				uint32_t offset = GetTextureSlot(material, it->id);
 				if (offset != UINT32_MAX)
 				{
-					usedTextures.push_back(it->first);
-					bindingState.vertexTextures.push_back({ offset, false, it->second.first, it->second.second != 255 ? it->second.second : UINT8_MAX });
+					usedTextures.push_back(it->id);
+					bindingState.vertexTextures.push_back({ offset, false, it->srvIndex, it->samplerIndex });
 				}
 			}
 
@@ -122,11 +123,11 @@ namespace Blueberry
 				uint32_t offset = 0;
 				for (auto it1 = m_Device->m_BindedTextures.begin(); it1 < m_Device->m_BindedTextures.end(); ++it1, ++offset)
 				{
-					if (it1->id == it->first)
+					if (it1->id == it->id)
 					{
 						if (std::find(usedTextures.begin(), usedTextures.end(), it1->id) == usedTextures.end())
 						{
-							bindingState.vertexTextures.push_back({ offset, true, it->second.first, it->second.second != 255 ? it->second.second : UINT8_MAX });
+							bindingState.vertexTextures.push_back({ offset, true, it->srvIndex, it->samplerIndex });
 						}
 						break;
 					}
@@ -136,23 +137,20 @@ namespace Blueberry
 
 			if (dxGeometryShader != nullptr)
 			{
-				renderState.geometryShader = dxGeometryShader->m_Shader.Get();
-
 				// Geometry global constant buffers
 				for (auto it = dxGeometryShader->m_ConstantBufferSlots.begin(); it != dxGeometryShader->m_ConstantBufferSlots.end(); it++)
 				{
 					uint32_t offset = 0;
 					for (auto it1 = m_Device->m_BindedBuffers.begin(); it1 < m_Device->m_BindedBuffers.end(); ++it1, ++offset)
 					{
-						if (it1->id == it->first)
+						if (it1->id == it->id)
 						{
-							bindingState.geometryBuffers.push_back({ offset, true, it->second, UINT8_MAX });
+							bindingState.geometryBuffers.push_back({ offset, true, it->cbvIndex, UINT8_MAX });
 							break;
 						}
 					}
 				}
 			}
-			renderState.pixelShader = dxFragmentShader->m_Shader.Get();
 
 			// Fragment global constant buffers
 			for (auto it = dxFragmentShader->m_ConstantBufferSlots.begin(); it != dxFragmentShader->m_ConstantBufferSlots.end(); it++)
@@ -160,9 +158,9 @@ namespace Blueberry
 				uint32_t offset = 0;
 				for (auto it1 = m_Device->m_BindedBuffers.begin(); it1 < m_Device->m_BindedBuffers.end(); ++it1, ++offset)
 				{
-					if (it1->id == it->first)
+					if (it1->id == it->id)
 					{
-						bindingState.pixelBuffers.push_back({ offset, true, it->second, UINT8_MAX });
+						bindingState.pixelBuffers.push_back({ offset, true, it->cbvIndex, UINT8_MAX });
 						break;
 					}
 				}
@@ -174,9 +172,9 @@ namespace Blueberry
 				uint32_t offset = 0;
 				for (auto it1 = m_Device->m_BindedBuffers.begin(); it1 < m_Device->m_BindedBuffers.end(); ++it1, ++offset)
 				{
-					if (it1->id == it->first)
+					if (it1->id == it->id)
 					{
-						bindingState.pixelBuffers.push_back({ offset, true, UINT8_MAX, it->second });
+						bindingState.pixelBuffers.push_back({ offset, true, UINT8_MAX, it->srvIndex });
 						break;
 					}
 				}
@@ -185,11 +183,23 @@ namespace Blueberry
 			// Fragment material textures
 			for (auto it = dxFragmentShader->m_TextureSRVSamplerSlots.begin(); it != dxFragmentShader->m_TextureSRVSamplerSlots.end(); it++)
 			{
-				uint32_t offset = GetTextureSlot(material, it->first);
+				uint32_t offset = GetTextureSlot(material, it->id);
 				if (offset != UINT32_MAX)
 				{
-					usedTextures.push_back(it->first);
-					bindingState.pixelTextures.push_back({ offset, false, it->second.first, it->second.second != 255 ? it->second.second : UINT8_MAX });
+					usedTextures.push_back(it->id);
+					bindingState.pixelTextures.push_back({ offset, false, it->srvIndex, it->samplerIndex });
+				}
+			}
+
+			// Fragment per material data
+			if (dxFragmentShader->m_PerMaterialDataCbvIndex != UINT8_MAX)
+			{
+				bindingState.pixelPerMaterial.bufferSlot = dxFragmentShader->m_PerMaterialDataCbvIndex;
+				bindingState.pixelPerMaterial.buffer = static_cast<GfxBufferDX11*>(material->GetPerMaterialDataBuffer());
+
+				for (auto it = dxFragmentShader->m_FieldSlots.begin(); it != dxFragmentShader->m_FieldSlots.end(); it++)	// TODO store type
+				{
+					bindingState.pixelPerMaterial.fields.push_back({ it->id, it->offset });
 				}
 			}
 
@@ -199,11 +209,11 @@ namespace Blueberry
 				uint32_t offset = 0;
 				for (auto it1 = m_Device->m_BindedTextures.begin(); it1 < m_Device->m_BindedTextures.end(); ++it1, ++offset)
 				{
-					if (it1->id == it->first)
+					if (it1->id == it->id)
 					{
 						if (std::find(usedTextures.begin(), usedTextures.end(), it1->id) == usedTextures.end())
 						{
-							bindingState.pixelTextures.push_back({ offset, true, it->second.first, it->second.second != 255 ? it->second.second : UINT8_MAX });
+							bindingState.pixelTextures.push_back({ offset, true, it->srvIndex, it->samplerIndex });
 						}
 						break;
 					}
@@ -214,28 +224,24 @@ namespace Blueberry
 			for (size_t i = 0; i < dxVertexShader->m_StaticSamplerSlots.size(); ++i)
 			{
 				auto& samplerSlot = dxVertexShader->m_StaticSamplerSlots[i];
-				bindingState.vertexStaticSamplers.push_back({ m_Device->GetSamplerState(std::get<1>(samplerSlot), std::get<0>(samplerSlot)), static_cast<uint8_t>(std::get<2>(samplerSlot)) });
+				bindingState.vertexStaticSamplers.push_back({ m_Device->GetSamplerState(samplerSlot.wrapMode, samplerSlot.filterMode), samplerSlot.samplerIndex });
 			}
 
 			// Fragment static samplers
 			for (size_t i = 0; i < dxFragmentShader->m_StaticSamplerSlots.size(); ++i)
 			{
 				auto& samplerSlot = dxFragmentShader->m_StaticSamplerSlots[i];
-				bindingState.pixelStaticSamplers.push_back({ m_Device->GetSamplerState(std::get<1>(samplerSlot), std::get<0>(samplerSlot)), static_cast<uint8_t>(std::get<2>(samplerSlot)) });
+				bindingState.pixelStaticSamplers.push_back({ m_Device->GetSamplerState(samplerSlot.wrapMode, samplerSlot.filterMode), samplerSlot.samplerIndex });
 			}
 
-			renderState.rasterizerState = m_Device->GetRasterizerState(passData.cullMode, depthBias, slopeDepthBias, isCounterClockwise, isSolid);
-			renderState.depthStencilState = m_Device->GetDepthStencilState(passData.zTest, passData.zWrite);
-			renderState.blendState = m_Device->GetBlendState(passData.blendSrcColor, passData.blendSrcAlpha, passData.blendDstColor, passData.blendDstAlpha);
-			
-			m_RenderStates.insert_or_assign(key, std::make_pair(renderState, bindingState));
+			bindingState.pipelineStateCrc = pipelineStateCrc;
 			FillRenderState(material, renderState, bindingState);
+			m_RenderStates.insert_or_assign(key, std::make_pair(renderState, std::move(bindingState)));
 		}
-		renderState.inputLayout = GetLayout(renderState.dxVertexShader, meshLayout);
 		return renderState;
 	}
 
-	void GfxRenderStateCacheDX11::FillRenderState(Material* material, GfxRenderStateDX11& renderState, const GfxBindingStateDX11& bindingState)
+	void GfxRenderStateCacheDX11::FillRenderState(Material* material, GfxRenderStateDX11& renderState, GfxBindingStateDX11& bindingState)
 	{
 		for (auto& buffer : bindingState.vertexBuffers)
 		{
@@ -345,6 +351,22 @@ namespace Blueberry
 				}
 				renderState.pixelSamplerStates[texture.samplerSlot] = samplerState;
 			}
+		}
+
+		if (bindingState.pixelPerMaterial.buffer != nullptr)
+		{
+			if (material->GetPropertiesCRC() != bindingState.propertiesCrc)
+			{
+				uint8_t perMaterialData[sizeof(Vector4) * 32] = {};
+				for (auto& field : bindingState.pixelPerMaterial.fields)
+				{
+					float value = material->GetFloat(field.id);
+					memcpy(perMaterialData + field.offset, &value, sizeof(float));
+				}
+				bindingState.pixelPerMaterial.buffer->SetData(perMaterialData, sizeof(Vector4) * 32);
+				bindingState.propertiesCrc = material->GetPropertiesCRC();
+			}
+			renderState.pixelConstantBuffers[bindingState.pixelPerMaterial.bufferSlot] = bindingState.pixelPerMaterial.buffer->GetBuffer();
 		}
 
 		for (auto& binding : bindingState.vertexStaticSamplers)

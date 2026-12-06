@@ -23,6 +23,7 @@ namespace Blueberry
 
 		ImGuiIO* io = &ImGui::GetIO();
 		io->IniFilename = NULL;
+		io->BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
 
 		ImGui_ImplDX12_InitInfo initInfo = {};
 		initInfo.Device = m_GfxDevice->GetDevice();

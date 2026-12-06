@@ -2,6 +2,7 @@
 #     define IMGUI_DEFINE_MATH_OPERATORS
 # endif
 # include "imgui_canvas.h"
+# include <cmath>
 # include <type_traits>
 
 // https://stackoverflow.com/a/36079786
@@ -75,6 +76,7 @@ struct VtxCurrentOffsetRef
 
 } // namespace ImCanvasDetails
 
+# if IMGUI_VERSION_NUM < 19292
 // Returns a reference to _FringeScale extension to ImDrawList
 //
 // If ImDrawList does not have _FringeScale a placeholder is returned.
@@ -83,11 +85,23 @@ static inline float& ImFringeScaleRef(ImDrawList* drawList)
     using namespace ImCanvasDetails;
     return FringeScaleRef::Get<ImDrawList>(drawList);
 }
+# endif
 
 static inline unsigned int& ImVtxOffsetRef(ImDrawList* drawList)
 {
     using namespace ImCanvasDetails;
     return VtxCurrentOffsetRef::Get<ImDrawList>(drawList);
+}
+
+// Returns a reference to the IME input position requested in this frame,
+// which ImGui 1.87 moved into PlatformImeData.
+static inline ImVec2& ImPlatformImeInputPosRef()
+{
+# if IMGUI_VERSION_NUM >= 18604
+    return GImGui->PlatformImeData.InputPos;
+# else
+    return GImGui->PlatformImePos;
+# endif
 }
 
 static inline ImVec2 ImSelectPositive(const ImVec2& lhs, const ImVec2& rhs) { return ImVec2(lhs.x > 0.0f ? lhs.x : rhs.x, lhs.y > 0.0f ? lhs.y : rhs.y); }
@@ -104,16 +118,17 @@ bool ImGuiEx::Canvas::Begin(ImGuiID id, const ImVec2& size)
     m_WidgetPosition = ImGui::GetCursorScreenPos();
     m_WidgetSize = ImSelectPositive(size, ImGui::GetContentRegionAvail());
     m_WidgetRect = ImRect(m_WidgetPosition, m_WidgetPosition + m_WidgetSize);
-    m_DrawList = ImGui::GetWindowDrawList();
+    m_Window = ImGui::GetCurrentWindow();
+    m_DrawList = m_Window->DrawList;
 
     UpdateViewTransformPosition();
 
+    // A clipped canvas still enters local space: its content is clipped away there,
+    // instead of being drawn untransformed, and End() reserves its layout space.
 # if IMGUI_VERSION_NUM > 18415
-    if (ImGui::IsClippedEx(m_WidgetRect, id))
-        return false;
+    m_IsVisible = !ImGui::IsClippedEx(m_WidgetRect, id);
 # else
-    if (ImGui::IsClippedEx(m_WidgetRect, id, false))
-        return false;
+    m_IsVisible = !ImGui::IsClippedEx(m_WidgetRect, id, false);
 # endif
 
     // Save current channel, so we can assert when user
@@ -133,8 +148,17 @@ bool ImGuiEx::Canvas::Begin(ImGuiID id, const ImVec2& size)
     SaveInputState();
     SaveViewportState();
 
-    // Record cursor max to prevent scrollbars from appearing.
-    m_WindowCursorMaxBackup = ImGui::GetCurrentWindow()->DC.CursorMaxPos;
+    // Record cursor max to prevent scrollbars from appearing, and ideal max, which
+    // tables and tab bars inside extend, to keep the window's auto-fit size.
+    m_WindowCursorMaxBackup = m_Window->DC.CursorMaxPos;
+    m_WindowIdealMaxBackup  = m_Window->DC.IdealMaxPos;
+
+    // Local space lays lines out from x = 0, in the visible part of the canvas.
+    m_LocalIndent            = 0.0f;
+    m_LocalColumnsOffset     = 0.0f;
+    m_LocalGroupOffset       = 0.0f;
+    m_LocalWorkRect          = CalcViewRect(m_View);
+    m_LocalContentRegionRect = m_LocalWorkRect;
 
     EnterLocalSpace();
 
@@ -155,8 +179,7 @@ bool ImGuiEx::Canvas::Begin(ImGuiID id, const ImVec2& size)
 
 void ImGuiEx::Canvas::End()
 {
-    // If you're here your call to Begin() returned false,
-    // or Begin() wasn't called at all.
+    // If you're here, Begin() wasn't called.
     IM_ASSERT(m_InBeginEnd == true);
 
     // If you're here, please make sure you do not interleave
@@ -169,9 +192,20 @@ void ImGuiEx::Canvas::End()
     // Check: Unmatched calls to Suspend() / Resume(). Please check your code.
     IM_ASSERT(m_SuspendCounter == 0);
 
-    LeaveLocalSpace();
+    // Check: Clip rectangle pushed inside the canvas wasn't popped.
+    IM_ASSERT(m_DrawList->_ClipRectStack.Size == m_ClipRectStackSize);
 
-    ImGui::GetCurrentWindow()->DC.CursorMaxPos = m_WindowCursorMaxBackup;
+    LeaveLocalSpace();
+    m_SuspendedClipRects.resize(0);
+
+    // Misuse that asserted already can leave a sentinel behind, which a renderer
+    // would call.
+    for (int i = m_DrawList->CmdBuffer.Size - 1; i >= 0; --i)
+        if (m_DrawList->CmdBuffer[i].UserCallback == ImDrawCallback_ImCanvas && m_DrawList->CmdBuffer[i].UserCallbackData == this)
+            m_DrawList->CmdBuffer.erase(m_DrawList->CmdBuffer.Data + i);
+
+    m_Window->DC.CursorMaxPos = m_WindowCursorMaxBackup;
+    m_Window->DC.IdealMaxPos  = m_WindowIdealMaxBackup;
 
 # if IMGUI_VERSION_NUM < 18967
     ImGui::SetItemAllowOverlap();
@@ -194,23 +228,25 @@ void ImGuiEx::Canvas::SetView(const ImVec2& origin, float scale)
 
 void ImGuiEx::Canvas::SetView(const CanvasView& view)
 {
-    if (m_InBeginEnd)
+    // A suspended canvas is in screen space already, and enters local space with the
+    // new view on Resume().
+    const auto inLocalSpace = m_InBeginEnd && m_SuspendCounter == 0;
+    if (inLocalSpace)
         LeaveLocalSpace();
 
-    if (m_View.Origin.x != view.Origin.x || m_View.Origin.y != view.Origin.y)
+    if (m_View.Origin().x != view.Origin().x || m_View.Origin().y != view.Origin().y)
     {
-        m_View.Origin = view.Origin;
+        m_View.SetOrigin(view.Origin());
 
         UpdateViewTransformPosition();
     }
 
-    if (m_View.Scale != view.Scale)
-    {
-        m_View.Scale    = view.Scale;
-        m_View.InvScale = view.InvScale;
-    }
+    if (m_View.Scale() != view.Scale())
+        m_View.SetScale(view.Scale());
 
-    if (m_InBeginEnd)
+    m_ViewRect = CalcViewRect(m_View);
+
+    if (inLocalSpace)
         EnterLocalSpace();
 }
 
@@ -226,7 +262,7 @@ ImGuiEx::CanvasView ImGuiEx::Canvas::CalcCenterView(const ImVec2& canvasPoint) c
     auto localOffset = canvasPoint - localCenter;
     auto offset      = FromLocalV(localOffset);
 
-    return CanvasView{ m_View.Origin - offset, m_View.Scale };
+    return CanvasView{ m_View.Origin() - offset, m_View.Scale() };
 }
 
 void ImGuiEx::Canvas::CenterView(const ImRect& canvasRect)
@@ -249,8 +285,8 @@ ImGuiEx::CanvasView ImGuiEx::Canvas::CalcCenterView(const ImRect& canvasRect) co
     if (widgetAspectRatio <= 0.0f || canvasRectAspectRatio <= 0.0f)
         return View();
 
-    auto newOrigin = m_View.Origin;
-    auto newScale  = m_View.Scale;
+    auto newOrigin = m_View.Origin();
+    auto newScale  = m_View.Scale();
     if (canvasRectAspectRatio > widgetAspectRatio)
     {
         // width span across view
@@ -271,6 +307,11 @@ ImGuiEx::CanvasView ImGuiEx::Canvas::CalcCenterView(const ImRect& canvasRect) co
 
 void ImGuiEx::Canvas::Suspend()
 {
+    // If you're here, Begin() wasn't called, or End() already was.
+    IM_ASSERT(m_InBeginEnd);
+    if (!m_InBeginEnd)
+        return;
+
     // If you're here, please make sure you do not interleave
     // channel splitter with canvas.
     // Always call canvas function with using same channel.
@@ -284,6 +325,11 @@ void ImGuiEx::Canvas::Suspend()
 
 void ImGuiEx::Canvas::Resume()
 {
+    // If you're here, Begin() wasn't called, or End() already was.
+    IM_ASSERT(m_InBeginEnd);
+    if (!m_InBeginEnd)
+        return;
+
     // If you're here, please make sure you do not interleave
     // channel splitter with canvas.
     // Always call canvas function with using same channel.
@@ -297,55 +343,63 @@ void ImGuiEx::Canvas::Resume()
 
 ImVec2 ImGuiEx::Canvas::FromLocal(const ImVec2& point) const
 {
-    return point * m_View.Scale + m_ViewTransformPosition;
+    return point * m_View.Scale() + m_ViewTransformPosition;
 }
 
 ImVec2 ImGuiEx::Canvas::FromLocal(const ImVec2& point, const CanvasView& view) const
 {
-    return point * view.Scale + view.Origin + m_WidgetPosition;
+    return point * view.Scale() + CalcViewTransformPosition(view);
 }
 
 ImVec2 ImGuiEx::Canvas::FromLocalV(const ImVec2& vector) const
 {
-    return vector * m_View.Scale;
+    return vector * m_View.Scale();
 }
 
 ImVec2 ImGuiEx::Canvas::FromLocalV(const ImVec2& vector, const CanvasView& view) const
 {
-    return vector * view.Scale;
+    return vector * view.Scale();
 }
 
 ImVec2 ImGuiEx::Canvas::ToLocal(const ImVec2& point) const
 {
-    return (point - m_ViewTransformPosition) * m_View.InvScale;
+    return (point - m_ViewTransformPosition) * m_View.InvScale();
 }
 
 ImVec2 ImGuiEx::Canvas::ToLocal(const ImVec2& point, const CanvasView& view) const
 {
-    return (point - view.Origin - m_WidgetPosition) * view.InvScale;
+    return (point - CalcViewTransformPosition(view)) * view.InvScale();
 }
 
 ImVec2 ImGuiEx::Canvas::ToLocalV(const ImVec2& vector) const
 {
-    return vector * m_View.InvScale;
+    return vector * m_View.InvScale();
 }
 
 ImVec2 ImGuiEx::Canvas::ToLocalV(const ImVec2& vector, const CanvasView& view) const
 {
-    return vector * view.InvScale;
+    return vector * view.InvScale();
 }
 
 ImRect ImGuiEx::Canvas::CalcViewRect(const CanvasView& view) const
 {
     ImRect result;
-    result.Min = ImVec2(-view.Origin.x, -view.Origin.y) * view.InvScale;
-    result.Max = (m_WidgetSize - view.Origin) * view.InvScale;
+    const auto transformPosition = CalcViewTransformPosition(view);
+    result.Min = (m_WidgetPosition - transformPosition) * view.InvScale();
+    result.Max = (m_WidgetPosition + m_WidgetSize - transformPosition) * view.InvScale();
     return result;
+}
+
+ImVec2 ImGuiEx::Canvas::CalcViewTransformPosition(const CanvasView& view) const
+{
+    // On whole pixels, so content on whole canvas units is too at scale 1.
+    const auto position = view.Origin() + m_WidgetPosition;
+    return ImVec2(std::floor(position.x), std::floor(position.y));
 }
 
 void ImGuiEx::Canvas::UpdateViewTransformPosition()
 {
-    m_ViewTransformPosition = m_View.Origin + m_WidgetPosition;
+    m_ViewTransformPosition = CalcViewTransformPosition(m_View);
 }
 
 void ImGuiEx::Canvas::SaveInputState()
@@ -353,6 +407,7 @@ void ImGuiEx::Canvas::SaveInputState()
     auto& io = ImGui::GetIO();
     m_MousePosBackup = io.MousePos;
     m_MousePosPrevBackup = io.MousePosPrev;
+    m_MouseDeltaBackup = io.MouseDelta;
     for (auto i = 0; i < IM_ARRAYSIZE(m_MouseClickedPosBackup); ++i)
         m_MouseClickedPosBackup[i] = io.MouseClickedPos[i];
 }
@@ -362,6 +417,7 @@ void ImGuiEx::Canvas::RestoreInputState()
     auto& io = ImGui::GetIO();
     io.MousePos = m_MousePosBackup;
     io.MousePosPrev = m_MousePosPrevBackup;
+    io.MouseDelta = m_MouseDeltaBackup;
     for (auto i = 0; i < IM_ARRAYSIZE(m_MouseClickedPosBackup); ++i)
         io.MouseClickedPos[i] = m_MouseClickedPosBackup[i];
 }
@@ -369,10 +425,8 @@ void ImGuiEx::Canvas::RestoreInputState()
 void ImGuiEx::Canvas::SaveViewportState()
 {
 # if defined(IMGUI_HAS_VIEWPORT)
-    auto window = ImGui::GetCurrentWindow();
-    auto viewport = ImGui::GetWindowViewport();
+    auto viewport = m_Window->Viewport;
 
-    m_WindowPosBackup = window->Pos;
     m_ViewportPosBackup = viewport->Pos;
     m_ViewportSizeBackup = viewport->Size;
 # if IMGUI_VERSION_NUM > 18002
@@ -388,10 +442,8 @@ void ImGuiEx::Canvas::SaveViewportState()
 void ImGuiEx::Canvas::RestoreViewportState()
 {
 # if defined(IMGUI_HAS_VIEWPORT)
-    auto window = ImGui::GetCurrentWindow();
-    auto viewport = ImGui::GetWindowViewport();
+    auto viewport = m_Window->Viewport;
 
-    window->Pos = m_WindowPosBackup;
     viewport->Pos = m_ViewportPosBackup;
     viewport->Size = m_ViewportSizeBackup;
 # if IMGUI_VERSION_NUM > 18002
@@ -420,6 +472,13 @@ void ImGuiEx::Canvas::EnterLocalSpace()
     auto clipped_clip_rect = m_DrawList->_ClipRectStack.back();
     ImGui::PopClipRect();
 
+    // Nothing of a canvas out of view can be seen or hovered.
+    if (!m_IsVisible)
+    {
+        clipped_clip_rect.z = clipped_clip_rect.x;
+        clipped_clip_rect.w = clipped_clip_rect.y;
+    }
+
 # if IMGUI_EX_CANVAS_DEFERED()
     m_Ranges.resize(m_Ranges.Size + 1);
     m_CurrentRange = &m_Ranges.back();
@@ -429,73 +488,114 @@ void ImGuiEx::Canvas::EnterLocalSpace()
     m_DrawListCommadBufferSize       = ImMax(m_DrawList->CmdBuffer.Size, 0);
     m_DrawListStartVertexIndex       = m_DrawList->_VtxCurrentIdx + ImVtxOffsetRef(m_DrawList);
 
-    // Make sure we do not share draw command with anyone. We don't want to mess
-    // with someones clip rectangle.
-
-    // #FIXME:
-    //     This condition is not enough to avoid when user choose
-    //     to use channel splitter.
-    //
-    //     To deal with Suspend()/Resume() calls empty draw command
-    //     is always added then splitter is active. Otherwise
-    //     channel merger will collapse our draw command one with
-    //     different clip rectangle.
-    //
-    //     More investigation is needed. To get to the bottom of this.
-    if ((!m_DrawList->CmdBuffer.empty() && m_DrawList->CmdBuffer.back().ElemCount > 0) || m_DrawList->_Splitter._Count > 1)
-        m_DrawList->AddCallback(ImDrawCallback_ImCanvas, nullptr);
+    // Mark where local space begins with a draw command of its own, which also keeps
+    // canvas commands from sharing one with what was drawn before. AddCallback() adds
+    // a fresh command after it, so removing it in LeaveLocalSpace() leaves the buffer
+    // as it would be without it.
+    m_DrawList->AddCallback(ImDrawCallback_ImCanvas, this);
 
     m_DrawListFirstCommandIndex = ImMax(m_DrawList->CmdBuffer.Size - 1, 0);
 
-# if defined(IMGUI_HAS_VIEWPORT)
-    auto window = ImGui::GetCurrentWindow();
-    window->Pos = ImVec2(0.0f, 0.0f);
+    // One layout frame on every ImGui branch, with the window at the local origin.
+    // The window's own layout state comes back on leaving local space, and the
+    // local one on entering it again.
+    m_WindowPosBackup               = m_Window->Pos;
+    m_WindowIndentBackup            = m_Window->DC.Indent.x;
+    m_WindowColumnsOffsetBackup     = m_Window->DC.ColumnsOffset.x;
+    m_WindowGroupOffsetBackup       = m_Window->DC.GroupOffset.x;
+    m_WindowWorkRectBackup          = m_Window->WorkRect;
+    m_WindowContentRegionRectBackup = m_Window->ContentRegionRect;
+    m_Window->Pos                   = ImVec2(0.0f, 0.0f);
+    m_Window->DC.Indent.x           = m_LocalIndent;
+    m_Window->DC.ColumnsOffset.x    = m_LocalColumnsOffset;
+    m_Window->DC.GroupOffset.x      = m_LocalGroupOffset;
+    m_Window->WorkRect              = m_LocalWorkRect;
+    m_Window->ContentRegionRect     = m_LocalContentRegionRect;
 
+# if defined(IMGUI_HAS_VIEWPORT)
     auto viewport_min = m_ViewportPosBackup;
     auto viewport_max = m_ViewportPosBackup + m_ViewportSizeBackup;
 
-    viewport_min.x = (viewport_min.x - m_ViewTransformPosition.x) * m_View.InvScale;
-    viewport_min.y = (viewport_min.y - m_ViewTransformPosition.y) * m_View.InvScale;
-    viewport_max.x = (viewport_max.x - m_ViewTransformPosition.x) * m_View.InvScale;
-    viewport_max.y = (viewport_max.y - m_ViewTransformPosition.y) * m_View.InvScale;
+    viewport_min.x = (viewport_min.x - m_ViewTransformPosition.x) * m_View.InvScale();
+    viewport_min.y = (viewport_min.y - m_ViewTransformPosition.y) * m_View.InvScale();
+    viewport_max.x = (viewport_max.x - m_ViewTransformPosition.x) * m_View.InvScale();
+    viewport_max.y = (viewport_max.y - m_ViewTransformPosition.y) * m_View.InvScale();
 
-    auto viewport = ImGui::GetWindowViewport();
+    auto viewport = m_Window->Viewport;
     viewport->Pos  = viewport_min;
     viewport->Size = viewport_max - viewport_min;
 
 # if IMGUI_VERSION_NUM > 18002
-    viewport->WorkPos  = m_ViewportWorkPosBackup  * m_View.InvScale;
-    viewport->WorkSize = m_ViewportWorkSizeBackup * m_View.InvScale;
+    viewport->WorkPos  = (m_ViewportWorkPosBackup - m_ViewTransformPosition) * m_View.InvScale();
+    viewport->WorkSize = m_ViewportWorkSizeBackup * m_View.InvScale();
 # else
-    viewport->WorkOffsetMin = m_ViewportWorkOffsetMinBackup * m_View.InvScale;
-    viewport->WorkOffsetMax = m_ViewportWorkOffsetMaxBackup * m_View.InvScale;
+    viewport->WorkOffsetMin = m_ViewportWorkOffsetMinBackup * m_View.InvScale();
+    viewport->WorkOffsetMax = m_ViewportWorkOffsetMaxBackup * m_View.InvScale();
 # endif
 # endif
 
     // Clip rectangle in parent canvas space and move it to local space.
-    clipped_clip_rect.x = (clipped_clip_rect.x - m_ViewTransformPosition.x) * m_View.InvScale;
-    clipped_clip_rect.y = (clipped_clip_rect.y - m_ViewTransformPosition.y) * m_View.InvScale;
-    clipped_clip_rect.z = (clipped_clip_rect.z - m_ViewTransformPosition.x) * m_View.InvScale;
-    clipped_clip_rect.w = (clipped_clip_rect.w - m_ViewTransformPosition.y) * m_View.InvScale;
-    ImGui::PushClipRect(ImVec2(clipped_clip_rect.x, clipped_clip_rect.y), ImVec2(clipped_clip_rect.z, clipped_clip_rect.w), false);
+    m_ScreenClipRect = clipped_clip_rect;
+    clipped_clip_rect.x = (clipped_clip_rect.x - m_ViewTransformPosition.x) * m_View.InvScale();
+    clipped_clip_rect.y = (clipped_clip_rect.y - m_ViewTransformPosition.y) * m_View.InvScale();
+    clipped_clip_rect.z = (clipped_clip_rect.z - m_ViewTransformPosition.x) * m_View.InvScale();
+    clipped_clip_rect.w = (clipped_clip_rect.w - m_ViewTransformPosition.y) * m_View.InvScale();
+    m_LocalClipRect = clipped_clip_rect;
+    m_DrawList->PushClipRect(ImVec2(clipped_clip_rect.x, clipped_clip_rect.y), ImVec2(clipped_clip_rect.z, clipped_clip_rect.w), false);
+    m_ClipRectStackSize = m_DrawList->_ClipRectStack.Size;
+    for (auto& clipRect : m_SuspendedClipRects)
+        m_DrawList->PushClipRect(ImVec2(clipRect.x, clipRect.y), ImVec2(clipRect.z, clipRect.w), false);
+    m_SuspendedClipRects.resize(0);
+    m_Window->ClipRect = ImRect(m_DrawList->_ClipRectStack.back());
 
     // Transform mouse position to local space.
     auto& io = ImGui::GetIO();
-    io.MousePos     = (m_MousePosBackup - m_ViewTransformPosition) * m_View.InvScale;
-    io.MousePosPrev = (m_MousePosPrevBackup - m_ViewTransformPosition) * m_View.InvScale;
+    io.MousePos     = (m_MousePosBackup - m_ViewTransformPosition) * m_View.InvScale();
+    io.MousePosPrev = (m_MousePosPrevBackup - m_ViewTransformPosition) * m_View.InvScale();
+    io.MouseDelta   = m_MouseDeltaBackup * m_View.InvScale();
     for (auto i = 0; i < IM_ARRAYSIZE(m_MouseClickedPosBackup); ++i)
-        io.MouseClickedPos[i] = (m_MouseClickedPosBackup[i] - m_ViewTransformPosition) * m_View.InvScale;
+        io.MouseClickedPos[i] = (m_MouseClickedPosBackup[i] - m_ViewTransformPosition) * m_View.InvScale();
+
+    // An IME position set in local space is mapped to screen space on leaving it.
+    auto& imeInputPos = ImPlatformImeInputPosRef();
+    m_ImeInputPosBackup = imeInputPos;
+    imeInputPos = ImVec2(-FLT_MAX, -FLT_MAX);
 
     m_ViewRect = CalcViewRect(m_View);;
 
+# if IMGUI_VERSION_NUM >= 19292
+    m_LastPixelDensity = m_DrawList->_InvFringeScale;
+    m_DrawList->_SetPixelDensity(m_LastPixelDensity * m_View.Scale());
+# else
     auto& fringeScale = ImFringeScaleRef(m_DrawList);
     m_LastFringeScale = fringeScale;
-    fringeScale *= m_View.InvScale;
+    fringeScale *= m_View.InvScale();
+
+    // ImDrawList::_Data points to const before ImGui 1.89.
+    auto& sharedData = *const_cast<ImDrawListSharedData*>(m_DrawList->_Data);
+    m_LastCurveTessellationTol = sharedData.CurveTessellationTol;
+    sharedData.CurveTessellationTol *= m_View.InvScale() * m_View.InvScale(); // a squared distance
+# endif
 }
 
 void ImGuiEx::Canvas::LeaveLocalSpace()
 {
+    // If you're here, a window begun inside the canvas wasn't ended before
+    // Suspend() or End().
+    IM_ASSERT(ImGui::GetCurrentWindow() == m_Window && "Canvas suspended or ended in another window than it began in.");
+    IM_ASSERT(m_DrawList->_ClipRectStack.Size >= m_ClipRectStackSize && "Canvas clip rectangle was popped inside the canvas.");
+
     IM_ASSERT(m_DrawList->_Splitter._Current == m_ExpectedChannel);
+
+    // The sentinel is where local space began in the command buffer it was entered with.
+    int sentinelIndex = -1;
+    for (int i = ImMax(m_DrawListCommadBufferSize - 1, 0); i < m_DrawList->CmdBuffer.Size && sentinelIndex < 0; ++i)
+        if (m_DrawList->CmdBuffer[i].UserCallback == ImDrawCallback_ImCanvas && m_DrawList->CmdBuffer[i].UserCallbackData == this)
+            sentinelIndex = i;
+
+    // If you're here, another draw list splitter or channel is current than the one
+    // the canvas began or resumed with.
+    IM_ASSERT(sentinelIndex >= 0 && "Canvas suspended or ended in another draw list splitter or channel.");
 
 # if IMGUI_EX_CANVAS_DEFERED()
     IM_ASSERT(m_CurrentRange != nullptr);
@@ -515,23 +615,13 @@ void ImGuiEx::Canvas::LeaveLocalSpace()
     auto vertexEnd = m_DrawList->VtxBuffer.Data + m_DrawList->_VtxCurrentIdx + ImVtxOffsetRef(m_DrawList);
 
     // If canvas view is not scaled take a faster path.
-    if (m_View.Scale != 1.0f)
+    if (m_View.Scale() != 1.0f)
     {
         while (vertex < vertexEnd)
         {
-            vertex->pos.x = vertex->pos.x * m_View.Scale + m_ViewTransformPosition.x;
-            vertex->pos.y = vertex->pos.y * m_View.Scale + m_ViewTransformPosition.y;
+            vertex->pos.x = vertex->pos.x * m_View.Scale() + m_ViewTransformPosition.x;
+            vertex->pos.y = vertex->pos.y * m_View.Scale() + m_ViewTransformPosition.y;
             ++vertex;
-        }
-
-        // Move clip rectangles to screen space.
-        for (int i = m_DrawListFirstCommandIndex; i < m_DrawList->CmdBuffer.size(); ++i)
-        {
-            auto& command = m_DrawList->CmdBuffer[i];
-            command.ClipRect.x = command.ClipRect.x * m_View.Scale + m_ViewTransformPosition.x;
-            command.ClipRect.y = command.ClipRect.y * m_View.Scale + m_ViewTransformPosition.y;
-            command.ClipRect.z = command.ClipRect.z * m_View.Scale + m_ViewTransformPosition.x;
-            command.ClipRect.w = command.ClipRect.w * m_View.Scale + m_ViewTransformPosition.y;
         }
     }
     else
@@ -542,32 +632,69 @@ void ImGuiEx::Canvas::LeaveLocalSpace()
             vertex->pos.y = vertex->pos.y + m_ViewTransformPosition.y;
             ++vertex;
         }
-
-        // Move clip rectangles to screen space.
-        for (int i = m_DrawListFirstCommandIndex; i < m_DrawList->CmdBuffer.size(); ++i)
-        {
-            auto& command = m_DrawList->CmdBuffer[i];
-            command.ClipRect.x = command.ClipRect.x + m_ViewTransformPosition.x;
-            command.ClipRect.y = command.ClipRect.y + m_ViewTransformPosition.y;
-            command.ClipRect.z = command.ClipRect.z + m_ViewTransformPosition.x;
-            command.ClipRect.w = command.ClipRect.w + m_ViewTransformPosition.y;
-        }
     }
 
-    // Remove sentinel draw command if present
-    if (m_DrawListCommadBufferSize > 0)
+    // Move clip rectangles to screen space. An edge of the canvas' own clip rectangle, or of
+    // one clipped by it, gets back the value it came from: the round trip through local space
+    // can land just inside it, which a truncating scissor turns into a pixel lost.
+    auto toScreen = [](float value, float local, float screen, float scale, float offset)
     {
-        if (m_DrawList->CmdBuffer.size() > m_DrawListCommadBufferSize && m_DrawList->CmdBuffer[m_DrawListCommadBufferSize].UserCallback == ImDrawCallback_ImCanvas)
-            m_DrawList->CmdBuffer.erase(m_DrawList->CmdBuffer.Data + m_DrawListCommadBufferSize);
-        else if (m_DrawList->CmdBuffer.size() >= m_DrawListCommadBufferSize && m_DrawList->CmdBuffer[m_DrawListCommadBufferSize - 1].UserCallback == ImDrawCallback_ImCanvas)
-            m_DrawList->CmdBuffer.erase(m_DrawList->CmdBuffer.Data + m_DrawListCommadBufferSize - 1);
+        return value == local ? screen : value * scale + offset;
+    };
+    for (int i = m_DrawListFirstCommandIndex; i < m_DrawList->CmdBuffer.size(); ++i)
+    {
+        auto& clipRect = m_DrawList->CmdBuffer[i].ClipRect;
+        clipRect.x = toScreen(clipRect.x, m_LocalClipRect.x, m_ScreenClipRect.x, m_View.Scale(), m_ViewTransformPosition.x);
+        clipRect.y = toScreen(clipRect.y, m_LocalClipRect.y, m_ScreenClipRect.y, m_View.Scale(), m_ViewTransformPosition.y);
+        clipRect.z = toScreen(clipRect.z, m_LocalClipRect.z, m_ScreenClipRect.z, m_View.Scale(), m_ViewTransformPosition.x);
+        clipRect.w = toScreen(clipRect.w, m_LocalClipRect.w, m_ScreenClipRect.w, m_View.Scale(), m_ViewTransformPosition.y);
     }
 
+    if (sentinelIndex >= 0)
+        m_DrawList->CmdBuffer.erase(m_DrawList->CmdBuffer.Data + sentinelIndex);
+
+# if IMGUI_VERSION_NUM >= 19292
+    m_DrawList->_SetPixelDensity(m_LastPixelDensity);
+# else
     auto& fringeScale = ImFringeScaleRef(m_DrawList);
     fringeScale = m_LastFringeScale;
 
-    // And pop \o/
-    ImGui::PopClipRect();
+    const_cast<ImDrawListSharedData*>(m_DrawList->_Data)->CurveTessellationTol = m_LastCurveTessellationTol;
+# endif
+
+    // Clip rectangles pushed inside the canvas are in local space. Set them aside,
+    // with the canvas' own, until Resume().
+    m_SuspendedClipRects.resize(0);
+    for (int i = m_ClipRectStackSize; i < m_DrawList->_ClipRectStack.Size; ++i)
+        m_SuspendedClipRects.push_back(m_DrawList->_ClipRectStack[i]);
+    while (m_DrawList->_ClipRectStack.Size >= m_ClipRectStackSize && m_DrawList->_ClipRectStack.Size > 0)
+        m_DrawList->PopClipRect();
+    m_Window->ClipRect = ImRect(m_DrawList->_ClipRectStack.back());
+
+    auto& imeInputPos = ImPlatformImeInputPosRef();
+    if (imeInputPos.x == -FLT_MAX && imeInputPos.y == -FLT_MAX)
+    {
+        imeInputPos = m_ImeInputPosBackup;
+    }
+    else
+    {
+        imeInputPos = FromLocal(imeInputPos);
+# if IMGUI_VERSION_NUM >= 18604
+        GImGui->PlatformImeData.InputLineHeight *= m_View.Scale();
+# endif
+    }
+
+    m_LocalIndent                = m_Window->DC.Indent.x;
+    m_LocalColumnsOffset         = m_Window->DC.ColumnsOffset.x;
+    m_LocalGroupOffset           = m_Window->DC.GroupOffset.x;
+    m_LocalWorkRect              = m_Window->WorkRect;
+    m_LocalContentRegionRect     = m_Window->ContentRegionRect;
+    m_Window->Pos                = m_WindowPosBackup;
+    m_Window->DC.Indent.x        = m_WindowIndentBackup;
+    m_Window->DC.ColumnsOffset.x = m_WindowColumnsOffsetBackup;
+    m_Window->DC.GroupOffset.x   = m_WindowGroupOffsetBackup;
+    m_Window->WorkRect           = m_WindowWorkRectBackup;
+    m_Window->ContentRegionRect  = m_WindowContentRegionRectBackup;
 
     RestoreInputState();
     RestoreViewportState();

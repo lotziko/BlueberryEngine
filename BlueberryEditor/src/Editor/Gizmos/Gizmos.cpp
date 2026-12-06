@@ -19,7 +19,9 @@
 
 namespace Blueberry
 {
-	Material* Gizmos::s_GizmosMaterial = nullptr;
+	Material* Gizmos::s_GizmosLessMaterial = nullptr;
+	Material* Gizmos::s_GizmosGreaterEqualMaterial = nullptr;
+	Material* Gizmos::s_GizmosAlwaysMaterial = nullptr;
 	GfxBuffer* Gizmos::s_LineVertexBuffer = nullptr;
 	GfxBuffer* Gizmos::s_ArcVertexBuffer = nullptr;
 	GfxBuffer* Gizmos::s_TriangleVertexBuffer = nullptr;
@@ -84,7 +86,13 @@ namespace Blueberry
 			BB_ERROR("Failed to load gizmos shader.");
 			return false;
 		}
-		s_GizmosMaterial = Material::Create(gizmosShader);
+		s_GizmosLessMaterial = Material::Create(gizmosShader);
+		s_GizmosLessMaterial->SetInteger("_ZTest", static_cast<int32_t>(ZTest::Less));
+		s_GizmosGreaterEqualMaterial = Material::Create(gizmosShader);
+		s_GizmosGreaterEqualMaterial->SetInteger("_ZTest", static_cast<int32_t>(ZTest::GreaterEqual));
+		s_GizmosGreaterEqualMaterial->SetFloat("_Alpha", 0.5f);
+		s_GizmosAlwaysMaterial = Material::Create(gizmosShader);
+		s_GizmosAlwaysMaterial->SetInteger("_ZTest", static_cast<int32_t>(ZTest::Always));
 
 		s_LineLayout = VertexLayout{}
 			.Append(VertexAttribute::Position, 12)
@@ -142,7 +150,10 @@ namespace Blueberry
 
 	void Gizmos::Shutdown()
 	{
-		Material::Destroy(s_GizmosMaterial);
+		Material::Destroy(s_GizmosLessMaterial);
+		Material::Destroy(s_GizmosGreaterEqualMaterial);
+		delete s_LineVertexBuffer;
+		delete s_ArcVertexBuffer;
 		delete s_TriangleVertexBuffer;
 	}
 
@@ -543,12 +554,12 @@ namespace Blueberry
 		uint32_t indexCount = indexBuffer == nullptr ? 0 : indexBuffer->GetElementCount();
 		if (s_Context.ignoreDepth)
 		{
-			GfxDevice::Draw(GfxDrawingOperation(vertexBuffer, indexBuffer, s_GizmosMaterial, &s_MeshLayout, indexCount, 0, vertexBuffer->GetElementCount(), Topology::TriangleList, 8, nullptr, 0, 1, false, false));
+			GfxDevice::Draw(GfxDrawingOperation(vertexBuffer, indexBuffer, s_GizmosAlwaysMaterial, &s_MeshLayout, indexCount, 0, vertexBuffer->GetElementCount(), Topology::TriangleList, 2, nullptr, 0, 1, false, false));
 		}
 		else
 		{
-			GfxDevice::Draw(GfxDrawingOperation(vertexBuffer, indexBuffer, s_GizmosMaterial, &s_MeshLayout, indexCount, 0, vertexBuffer->GetElementCount(), Topology::TriangleList, 6, nullptr, 0, 1, false, false));
-			GfxDevice::Draw(GfxDrawingOperation(vertexBuffer, indexBuffer, s_GizmosMaterial, &s_MeshLayout, indexCount, 0, vertexBuffer->GetElementCount(), Topology::TriangleList, 7, nullptr, 0, 1, false, false));
+			GfxDevice::Draw(GfxDrawingOperation(vertexBuffer, indexBuffer, s_GizmosLessMaterial, &s_MeshLayout, indexCount, 0, vertexBuffer->GetElementCount(), Topology::TriangleList, 2, nullptr, 0, 1, false, false));
+			GfxDevice::Draw(GfxDrawingOperation(vertexBuffer, indexBuffer, s_GizmosGreaterEqualMaterial, &s_MeshLayout, indexCount, 0, vertexBuffer->GetElementCount(), Topology::TriangleList, 2, nullptr, 0, 1, false, false));
 		}
 	}
 
@@ -568,12 +579,12 @@ namespace Blueberry
 		uint32_t indexCount = indexBuffer == nullptr ? 0 : indexBuffer->GetElementCount();
 		if (s_Context.ignoreDepth)
 		{
-			GfxDevice::Draw(GfxDrawingOperation(vertexBuffer, indexBuffer, s_GizmosMaterial, &s_MeshLayout, indexCount, 0, vertexBuffer->GetElementCount(), Topology::TriangleList, 8, nullptr, 0, 1, false, true));
+			GfxDevice::Draw(GfxDrawingOperation(vertexBuffer, indexBuffer, s_GizmosAlwaysMaterial, &s_MeshLayout, indexCount, 0, vertexBuffer->GetElementCount(), Topology::TriangleList, 2, nullptr, 0, 1, false, true));
 		}
 		else
 		{
-			GfxDevice::Draw(GfxDrawingOperation(vertexBuffer, indexBuffer, s_GizmosMaterial, &s_MeshLayout, indexCount, 0, vertexBuffer->GetElementCount(), Topology::TriangleList, 6, nullptr, 0, 1, false, true));
-			GfxDevice::Draw(GfxDrawingOperation(vertexBuffer, indexBuffer, s_GizmosMaterial, &s_MeshLayout, indexCount, 0, vertexBuffer->GetElementCount(), Topology::TriangleList, 7, nullptr, 0, 1, false, true));
+			GfxDevice::Draw(GfxDrawingOperation(vertexBuffer, indexBuffer, s_GizmosLessMaterial, &s_MeshLayout, indexCount, 0, vertexBuffer->GetElementCount(), Topology::TriangleList, 2, nullptr, 0, 1, false, true));
+			GfxDevice::Draw(GfxDrawingOperation(vertexBuffer, indexBuffer, s_GizmosGreaterEqualMaterial, &s_MeshLayout, indexCount, 0, vertexBuffer->GetElementCount(), Topology::TriangleList, 2, nullptr, 0, 1, false, true));
 		}
 	}
 
@@ -592,17 +603,17 @@ namespace Blueberry
 		{
 			if (s_Context.thickness > 0)
 			{
-				GfxDevice::Draw(GfxDrawingOperation(s_LineVertexBuffer, nullptr, s_GizmosMaterial, &s_LineLayout, 0, 0, s_LineCount * 2, Topology::LineList, 9));
+				GfxDevice::Draw(GfxDrawingOperation(s_LineVertexBuffer, nullptr, s_GizmosAlwaysMaterial, &s_LineLayout, 0, 0, s_LineCount * 2, Topology::LineList, 3));
 			}
 			else
 			{
-				GfxDevice::Draw(GfxDrawingOperation(s_LineVertexBuffer, nullptr, s_GizmosMaterial, &s_LineLayout, 0, 0, s_LineCount * 2, Topology::LineList, 2));
+				GfxDevice::Draw(GfxDrawingOperation(s_LineVertexBuffer, nullptr, s_GizmosAlwaysMaterial, &s_LineLayout, 0, 0, s_LineCount * 2, Topology::LineList, 0));
 			}
 		}
 		else
 		{
-			GfxDevice::Draw(GfxDrawingOperation(s_LineVertexBuffer, nullptr, s_GizmosMaterial, &s_LineLayout, 0, 0, s_LineCount * 2, Topology::LineList, 0));
-			GfxDevice::Draw(GfxDrawingOperation(s_LineVertexBuffer, nullptr, s_GizmosMaterial, &s_LineLayout, 0, 0, s_LineCount * 2, Topology::LineList, 1));
+			GfxDevice::Draw(GfxDrawingOperation(s_LineVertexBuffer, nullptr, s_GizmosLessMaterial, &s_LineLayout, 0, 0, s_LineCount * 2, Topology::LineList, 0));
+			GfxDevice::Draw(GfxDrawingOperation(s_LineVertexBuffer, nullptr, s_GizmosGreaterEqualMaterial, &s_LineLayout, 0, 0, s_LineCount * 2, Topology::LineList, 0));
 		}
 		
 		s_LineCount = 0;
@@ -623,17 +634,17 @@ namespace Blueberry
 		{
 			if (s_Context.thickness > 0)
 			{
-				GfxDevice::Draw(GfxDrawingOperation(s_ArcVertexBuffer, nullptr, s_GizmosMaterial, &s_ArcLayout, 0, 0, s_ArcCount, Topology::PointList, 10));
+				GfxDevice::Draw(GfxDrawingOperation(s_ArcVertexBuffer, nullptr, s_GizmosAlwaysMaterial, &s_ArcLayout, 0, 0, s_ArcCount, Topology::PointList, 4));
 			}
 			else
 			{
-				GfxDevice::Draw(GfxDrawingOperation(s_ArcVertexBuffer, nullptr, s_GizmosMaterial, &s_ArcLayout, 0, 0, s_ArcCount, Topology::PointList, 5));
+				GfxDevice::Draw(GfxDrawingOperation(s_ArcVertexBuffer, nullptr, s_GizmosAlwaysMaterial, &s_ArcLayout, 0, 0, s_ArcCount, Topology::PointList, 1));
 			}
 		}
 		else
 		{
-			GfxDevice::Draw(GfxDrawingOperation(s_ArcVertexBuffer, nullptr, s_GizmosMaterial, &s_ArcLayout, 0, 0, s_ArcCount, Topology::PointList, 3));
-			GfxDevice::Draw(GfxDrawingOperation(s_ArcVertexBuffer, nullptr, s_GizmosMaterial, &s_ArcLayout, 0, 0, s_ArcCount, Topology::PointList, 4));
+			GfxDevice::Draw(GfxDrawingOperation(s_ArcVertexBuffer, nullptr, s_GizmosLessMaterial, &s_ArcLayout, 0, 0, s_ArcCount, Topology::PointList, 1));
+			GfxDevice::Draw(GfxDrawingOperation(s_ArcVertexBuffer, nullptr, s_GizmosGreaterEqualMaterial, &s_ArcLayout, 0, 0, s_ArcCount, Topology::PointList, 1));
 		}
 	
 		s_ArcCount = 0;
@@ -652,12 +663,12 @@ namespace Blueberry
 		BindMatrix(s_Context.matrix);
 		if (s_Context.ignoreDepth)
 		{
-			GfxDevice::Draw(GfxDrawingOperation(s_TriangleVertexBuffer, nullptr, s_GizmosMaterial, &s_TriangleLayout, 0, 0, s_TriangleCount * 3, Topology::TriangleList, 2));
+			GfxDevice::Draw(GfxDrawingOperation(s_TriangleVertexBuffer, nullptr, s_GizmosAlwaysMaterial, &s_TriangleLayout, 0, 0, s_TriangleCount * 3, Topology::TriangleList, 0));
 		}
 		else
 		{
-			GfxDevice::Draw(GfxDrawingOperation(s_TriangleVertexBuffer, nullptr, s_GizmosMaterial, &s_TriangleLayout, 0, 0, s_TriangleCount * 3, Topology::TriangleList, 0));
-			GfxDevice::Draw(GfxDrawingOperation(s_TriangleVertexBuffer, nullptr, s_GizmosMaterial, &s_TriangleLayout, 0, 0, s_TriangleCount * 3, Topology::TriangleList, 1));
+			GfxDevice::Draw(GfxDrawingOperation(s_TriangleVertexBuffer, nullptr, s_GizmosLessMaterial, &s_TriangleLayout, 0, 0, s_TriangleCount * 3, Topology::TriangleList, 0));
+			GfxDevice::Draw(GfxDrawingOperation(s_TriangleVertexBuffer, nullptr, s_GizmosGreaterEqualMaterial, &s_TriangleLayout, 0, 0, s_TriangleCount * 3, Topology::TriangleList, 0));
 		}
 
 		s_TriangleCount = 0;
@@ -1328,7 +1339,8 @@ namespace Blueberry
 
 		Vector3 worldPosition = Math::MultiplyPoint(s_Context.matrix, position);
 		Vector3 inverseViewDirection = s_Context.camera->IsOrthographic() ? s_Context.camera->GetInverseViewMatrix().Forward() : s_Context.camera->GetTransform()->GetPosition() - worldPosition;
-		
+		inverseViewDirection.Normalize();
+
 		PushId(GetUniqueId());
 		bool result = false;
 		float handleSize = GetHandleSize(position);
@@ -1337,7 +1349,7 @@ namespace Blueberry
 		{
 			int j = ((order[i] + 2) % 3);
 			Vector3 planeDirection = Math::MultiplyVector(orientation, s_PlaneHandleDirection[j]);
-			if (s_Context.activeHandle == s_AxisHandleId[j + 3] || std::abs(s_PlaneHandleDirection[j].Dot(inverseViewDirection)) >= 0.5f)
+			if (s_Context.activeHandle == s_AxisHandleId[j + 3] || std::abs(s_PlaneHandleDirection[j].Dot(inverseViewDirection)) >= 0.1f)
 			{
 				SetColor(s_AxisHandleColor[j + 3]);
 				Vector3 planeOffset = Math::MultiplyVector(orientation, s_PlaneOffset[j]) * handleSize * 0.35f;

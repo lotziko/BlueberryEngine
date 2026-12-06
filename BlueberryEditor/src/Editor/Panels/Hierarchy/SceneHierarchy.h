@@ -32,6 +32,7 @@ namespace Blueberry
 		void DrawCloneEntity();
 		void DrawDestroyEntity();
 		void DrawUnpackPrefabEntity();
+		void DrawEditPrefabEntity();
 
 		void Invalidate();
 		void UpdateTree();

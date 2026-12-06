@@ -81,7 +81,7 @@ namespace Blueberry
 		}
 	}
 
-	void ShadowAtlas::Draw(RenderContext& context, CullingResults& results)
+	void ShadowAtlas::Draw(CullingResults& results)
 	{
 		PackRequests();
 
@@ -124,7 +124,7 @@ namespace Blueberry
 					GfxDevice::SetRenderTarget(nullptr, cachedTexture);
 					GfxDevice::SetViewport(offset, 0, size, size);
 					GfxDevice::Draw(GfxDrawingOperation(StandardMeshes::GetFullscreen(), s_ShadowAtlasMaterial, 0));
-					context.DrawShadows(results, shadowDrawingSettings);
+					RenderContext::DrawShadows(results, shadowDrawingSettings);
 					GfxDevice::SetRenderTarget(nullptr, s_AtlasTexture);
 
 					light->m_IsSliceDirty[sliceIndex] = false;
@@ -147,7 +147,7 @@ namespace Blueberry
 				GfxDevice::SetViewport(request.offsetX, request.offsetY, request.size, request.size);
 			}
 
-			context.DrawShadows(results, shadowDrawingSettings);
+			RenderContext::DrawShadows(results, shadowDrawingSettings);
 
 			Matrix sliceTransform = Matrix::Identity;
 			sliceTransform._11 = static_cast<float>(request.size) / SIZE;

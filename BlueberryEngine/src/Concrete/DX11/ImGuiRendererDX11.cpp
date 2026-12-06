@@ -24,6 +24,7 @@ namespace Blueberry
 
 		ImGuiIO *io = &ImGui::GetIO();
 		io->IniFilename = NULL;
+		io->BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
 
 		// Setup Platform/Renderer backends
 		ImGui_ImplWin32_Init(m_Hwnd);

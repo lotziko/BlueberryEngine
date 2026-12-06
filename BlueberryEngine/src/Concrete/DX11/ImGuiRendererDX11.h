@@ -7,11 +7,10 @@ namespace Blueberry
 {
 	class ImGuiRendererDX11 final : public ImGuiRenderer
 	{
-	public:
+	protected:
 		virtual bool InitializeImpl() final;
 		virtual void ShutdownImpl() final;
 
-	protected:
 		virtual void BeginImpl() final;
 		virtual void EndImpl() final;
 

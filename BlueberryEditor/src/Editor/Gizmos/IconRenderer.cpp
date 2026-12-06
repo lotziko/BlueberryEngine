@@ -19,8 +19,10 @@
 
 namespace Blueberry
 {
-	Material* IconRenderer::s_IconMaterial = nullptr;
+	Shader* IconRenderer::s_IconShader = nullptr;
+	Dictionary<ObjectId, Material*> IconRenderer::s_IconMaterials = {};
 	List<IconRenderer::IconInfo> IconRenderer::s_IconsCache = {};
+	uint32_t IconRenderer::s_SceneIndex = UINT32_MAX;
 
 	bool IconRenderer::Initialize()
 	{
@@ -30,7 +32,7 @@ namespace Blueberry
 			BB_ERROR("Failed to load icon shader.")
 			return false;
 		}
-		s_IconMaterial = Material::Create(iconShader);
+		s_IconShader = iconShader;
 		SceneEvents::GetSceneLoaded().AddCallback<&IconRenderer::ClearCache>();
 		SceneEvents::GetEntityCreated().AddCallback<&IconRenderer::ClearCache>();
 		SceneEvents::GetEntityDestroyed().AddCallback<&IconRenderer::ClearCache>();
@@ -44,7 +46,11 @@ namespace Blueberry
 		SceneEvents::GetEntityCreated().RemoveCallback<&IconRenderer::ClearCache>();
 		SceneEvents::GetEntityDestroyed().RemoveCallback<&IconRenderer::ClearCache>();
 		SceneEvents::GetEntityUpdated().RemoveCallback<&IconRenderer::ClearCache>();
-		Material::Destroy(s_IconMaterial);
+		for (auto& pair : s_IconMaterials)
+		{
+			Material::Destroy(pair.second);
+		}
+		s_IconMaterials.clear();
 	}
 
 	bool CompareOperations(const IconRenderer::IconInfo& i1, const IconRenderer::IconInfo& i2)
@@ -54,6 +60,12 @@ namespace Blueberry
 
 	void IconRenderer::Draw(Scene* scene, Camera* camera)
 	{
+		uint32_t sceneIndex = scene->GetIndex();
+		if (s_SceneIndex != sceneIndex)
+		{
+			ClearCache();
+			s_SceneIndex = sceneIndex;
+		}
 		if (s_IconsCache.size() == 0)
 		{
 			GenerateCache(scene);
@@ -77,10 +89,22 @@ namespace Blueberry
 				Texture* icon = info.editor->GetIcon(info.component.Get());
 				if (icon != nullptr)
 				{
-					s_IconMaterial->SetTexture("_BaseMap", static_cast<Texture*>(icon));
+					ObjectId iconId = icon->GetObjectId();
+					Material* material;
+					auto it = s_IconMaterials.find(iconId);
+					if (it != s_IconMaterials.end())
+					{
+						material = it->second;
+					}
+					else
+					{
+						material = Material::Create(s_IconShader);
+						material->SetTexture("_BaseMap", icon);
+						s_IconMaterials.insert_or_assign(iconId, material);
+					}
 					PerDrawDataConstantBuffer::BindData(modelMatrix);
-					GfxDevice::Draw(GfxDrawingOperation(StandardMeshes::GetFullscreen(), s_IconMaterial, 0));
-					GfxDevice::Draw(GfxDrawingOperation(StandardMeshes::GetFullscreen(), s_IconMaterial, 1));
+					GfxDevice::Draw(GfxDrawingOperation(StandardMeshes::GetFullscreen(), material, 0));
+					GfxDevice::Draw(GfxDrawingOperation(StandardMeshes::GetFullscreen(), material, 1));
 				}
 			}
 		}

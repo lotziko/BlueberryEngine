@@ -2,6 +2,7 @@
 
 #include "Blueberry\Tools\FileHelper.h"
 #include "Blueberry\Tools\StringHelper.h"
+#include "Blueberry\Tools\CRCHelper.h"
 #include "Editor\Assets\Processors\HLSLShaderProcessor.h"
 
 #include <regex>
@@ -128,6 +129,11 @@ namespace Blueberry
 		return BlendMode::One;
 	}
 
+	BlendOperation ParseBlendOperation(const std::string& name)
+	{
+		return BlendOperation::Add;
+	}
+
 	ZTest ParseZTest(const std::string& name)
 	{
 		if (name == "Never")
@@ -208,13 +214,37 @@ namespace Blueberry
 						property.SetTextureDimension(TextureDimension::TextureCube);
 					}
 				}
+				else if (type.rfind("Float") != String::npos)
+				{
+					property.SetType(PropertyData::PropertyType::Float);
+					property.SetDefaultFloatValue(std::stof(value));
+				}
+				else if (type.rfind("Integer") != String::npos)
+				{
+					property.SetType(PropertyData::PropertyType::Integer);
+					property.SetDefaultIntegerValue(std::stoi(value));
+				}
+				else
+				{
+					BB_ERROR("Can't parse property.");
+				}
 				properties.push_back(property);
 			}
 		}
 		data.SetProperties(properties);
 	}
 
-	void ParseRenderingParameters(const String& passBlock, PassData& passData)
+	bool ParseParameterOverride(std::string& name)
+	{
+		if (name.front() == '[' && name.back() == ']')
+		{
+			name = name.substr(1, name.length() - 2);
+			return true;
+		}
+		return false;
+	}
+
+	void ParseRenderingParameters(const String& passBlock, PassData& passData, ShaderData& shaderData)
 	{
 		std::smatch match;
 		std::regex nameRegex("Name\\s*\"([\\w-]+)\"[\r?\n]");
@@ -224,36 +254,90 @@ namespace Blueberry
 			passData.SetName(String(name));
 		}
 
-		std::regex cullRegex("Cull\\s*([\\w-]+)[\r?\n]");
+		std::regex cullRegex("Cull\\s*(\\[?[\\w-]+\\]?)[\r?\n]");
 		if (std::regex_search(passBlock, match, cullRegex))
 		{
-			passData.SetCullMode(ParseCullMode(match[1]));
+			std::string name = match[1];
+			passData.SetCullMode(ParseCullMode(name));
+			if (ParseParameterOverride(name))
+			{
+				shaderData.GetProperty(String(name)).SetShaderOverride(ShaderOverride::CullMode);
+			}
 		}
 		
-		std::regex blendLongRegex("Blend\\s([\\w-]+)\\s([\\w-]+)\\s([\\w-]+)\\s([\\w-]+)[\r?\n]");
-		std::regex blendShortRegex("Blend\\s*([\\w-]+)\\s*([\\w-]+)[\r?\n]");
+		std::regex blendLongRegex("Blend\\s(\\[?[\\w-]+\\]?)\\s(\\[?[\\w-]+\\]?)\\s(\\[?[\\w-]+\\]?)\\s(\\[?[\\w-]+\\]?)[\r?\n]");
+		std::regex blendShortRegex("Blend\\s*(\\[?[\\w-]+\\]?)\\s*(\\[?[\\w-]+\\]?)[\r?\n]");
 		if (std::regex_search(passBlock, match, blendLongRegex))
 		{
 			// SrcColor SrcAlpha DstColor DstAlpha
-			passData.SetBlendSrc(ParseBlendMode(match[1]), ParseBlendMode(match[3]));
-			passData.SetBlendDst(ParseBlendMode(match[2]), ParseBlendMode(match[4]));
+			std::string names[4] = { match[1], match[2], match[3], match[4] };
+			passData.SetBlendSrc(ParseBlendMode(names[0]), ParseBlendMode(names[2]));
+			if (ParseParameterOverride(names[0]))
+			{
+				shaderData.GetProperty(String(names[0])).SetShaderOverride(ShaderOverride::SrcBlendColor);
+			}
+			if (ParseParameterOverride(names[2]))
+			{
+				shaderData.GetProperty(String(names[2])).SetShaderOverride(ShaderOverride::DstBlendColor);
+			}
+			passData.SetBlendDst(ParseBlendMode(names[1]), ParseBlendMode(names[3]));
+			if (ParseParameterOverride(names[1]))
+			{
+				shaderData.GetProperty(String(names[1])).SetShaderOverride(ShaderOverride::SrcBlendAlpha);
+			}
+			if (ParseParameterOverride(names[3]))
+			{
+				shaderData.GetProperty(String(names[3])).SetShaderOverride(ShaderOverride::DstBlendAlpha);
+			}
 		}
 		else if (std::regex_search(passBlock, match, blendShortRegex))
 		{
-			passData.SetBlendSrc(ParseBlendMode(match[1]));
-			passData.SetBlendDst(ParseBlendMode(match[2]));
+			std::string names[2] = { match[1], match[2] };
+			passData.SetBlendSrc(ParseBlendMode(names[0]));
+			if (ParseParameterOverride(names[0]))
+			{
+				shaderData.GetProperty(String(names[0])).SetShaderOverride(ShaderOverride::SrcBlendColor);
+				shaderData.GetProperty(String(names[1])).SetShaderOverride(ShaderOverride::SrcBlendAlpha);
+			}
+			passData.SetBlendDst(ParseBlendMode(names[1]));
+			if (ParseParameterOverride(names[1]))
+			{
+				shaderData.GetProperty(String(names[0])).SetShaderOverride(ShaderOverride::DstBlendColor);
+				shaderData.GetProperty(String(names[1])).SetShaderOverride(ShaderOverride::DstBlendAlpha);
+			}
 		}
 
-		std::regex zTestRegex("ZTest\\s*([\\w-]+)[\r?\n]");
+		std::regex blendOperationRegex("BlendOperation\\s*(\\[?[\\w-]+\\]?)[\r?\n]");
+		if (std::regex_search(passBlock, match, blendOperationRegex))
+		{
+			std::string name = match[1];
+			passData.SetBlendOperation(ParseBlendOperation(name));
+			if (ParseParameterOverride(name))
+			{
+				shaderData.GetProperty(String(name)).SetShaderOverride(ShaderOverride::BlendOperation);
+			}
+		}
+
+		std::regex zTestRegex("ZTest\\s*(\\[?[\\w-]+\\]?)[\r?\n]");
 		if (std::regex_search(passBlock, match, zTestRegex))
 		{
-			passData.SetZTest(ParseZTest(match[1]));
+			std::string name = match[1];
+			passData.SetZTest(ParseZTest(name));
+			if (ParseParameterOverride(name))
+			{
+				shaderData.GetProperty(String(name)).SetShaderOverride(ShaderOverride::ZTest);
+			}
 		}
 
-		std::regex zWriteRegex("ZWrite\\s*([\\w-]+)[\r?\n]");
+		std::regex zWriteRegex("ZWrite\\s*(\\[?[\\w-]+\\]?)[\r?\n]");
 		if (std::regex_search(passBlock, match, zWriteRegex))
 		{
-			passData.SetZWrite(ParseZWrite(match[1]));
+			std::string name = match[1];
+			passData.SetZWrite(ParseZWrite(name));
+			if (ParseParameterOverride(name))
+			{
+				shaderData.GetProperty(String(name)).SetShaderOverride(ShaderOverride::ZWrite);
+			}
 		}
 	}
 
@@ -342,7 +426,7 @@ namespace Blueberry
 					return false;
 				}
 
-				ParseRenderingParameters(passBlock, passData);
+				ParseRenderingParameters(passBlock, passData, shaderData);
 				ParsePragmas(codeBlock, passData, compilationPass);
 
 				size_t offset = 0;

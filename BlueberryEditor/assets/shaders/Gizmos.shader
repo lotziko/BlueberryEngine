@@ -1,6 +1,20 @@
 Shader
 {
+	Properties
+	{
+		Float _Alpha = 1.0
+		Integer _ZTest = 7
+	}
+
 	HLSLINCLUDE
+	#include "Core.hlsl"
+
+	MATERIAL_BEGIN
+	FIELDS_BEGIN
+	FIELD_MATERIAL(float, _Alpha)
+	FIELDS_END
+	MATERIAL_END
+
 	cbuffer GizmoData
 	{
 		float4 _Color;
@@ -8,25 +22,24 @@ Shader
 		float3 _Dummy;
 	};
 	HLSLEND
-
-	Pass	// Line/triangle less than depth
+	
+	Pass	// Line/triangle
 	{
 		Blend SrcAlpha OneMinusSrcAlpha
 		ZWrite Off
+		ZTest [_ZTest]
 		Cull None
-
+		
 		HLSLBEGIN
 		#pragma vertex ColorVertex
 		#pragma fragment ColorFragment
-
-		#include "Core.hlsl"
 
 		struct Attributes
 		{
 			float3 positionOS : POSITION;
 			float4 color : COLOR;
 		};
-
+		
 		struct Varyings
 		{
 			float4 positionCS : SV_POSITION;
@@ -43,101 +56,21 @@ Shader
 
 		float4 ColorFragment(Varyings input) : SV_TARGET
 		{
-			return input.color;
+			return input.color * _Alpha;
 		}
 		HLSLEND
 	}
-	Pass	// Line/triangle greater than depth
+	Pass	// Arc
 	{
 		Blend SrcAlpha OneMinusSrcAlpha
 		ZWrite Off
-		ZTest Greater
-		Cull None
-
-		HLSLBEGIN
-		#pragma vertex ColorVertex
-		#pragma fragment ColorFragment
-
-		#include "Core.hlsl"
-
-		struct Attributes
-		{
-			float3 positionOS : POSITION;
-			float4 color : COLOR;
-		};
-
-		struct Varyings
-		{
-			float4 positionCS : SV_POSITION;
-			float4 color : COLOR;
-		};
-
-		Varyings ColorVertex(Attributes input)
-		{
-			Varyings output;
-			output.positionCS = mul(VIEW_PROJECTION_MATRIX, mul(_ModelMatrix, float4(input.positionOS, 1.0f)));
-			output.color = input.color;
-			return output;
-		}
-
-		float4 ColorFragment(Varyings input) : SV_TARGET
-		{
-			input.color.rgb *= 0.25;
-			return input.color;
-		}
-		HLSLEND
-	}
-	Pass	// Line/triangle ignoring depth
-	{
-		Blend SrcAlpha OneMinusSrcAlpha
-		ZWrite Off
-		ZTest Always
-		Cull None
-
-		HLSLBEGIN
-		#pragma vertex ColorVertex
-		#pragma fragment ColorFragment
-
-		#include "Core.hlsl"
-
-		struct Attributes
-		{
-			float3 positionOS : POSITION;
-			float4 color : COLOR;
-		};
-
-		struct Varyings
-		{
-			float4 positionCS : SV_POSITION;
-			float4 color : COLOR;
-		};
-
-		Varyings ColorVertex(Attributes input)
-		{
-			Varyings output;
-			output.positionCS = mul(VIEW_PROJECTION_MATRIX, mul(_ModelMatrix, float4(input.positionOS, 1.0f)));
-			output.color = input.color;
-			return output;
-		}
-
-		float4 ColorFragment(Varyings input) : SV_TARGET
-		{
-			return input.color;
-		}
-		HLSLEND
-	}
-	Pass	// Arc less than depth
-	{
-		Blend SrcAlpha OneMinusSrcAlpha
-		ZWrite Off
+		ZTest [_ZTest]
 		Cull None
 
 		HLSLBEGIN
 		#pragma vertex ArcLineVertex
 		#pragma geometry ArcLineGeometry
 		#pragma fragment ArcLineFragment
-
-		#include "Core.hlsl"
 
 		struct Attributes
 		{
@@ -200,180 +133,20 @@ Shader
 
 		float4 ArcLineFragment(FragmentVaryings input) : SV_TARGET
 		{
-			return input.color;
+			return input.color * _Alpha;
 		}
 		HLSLEND
 	}
-	Pass	// Arc greater than depth
+	Pass	// Mesh
 	{
 		Blend SrcAlpha OneMinusSrcAlpha
 		ZWrite Off
-		ZTest Greater
-		Cull None
-
-		HLSLBEGIN
-		#pragma vertex ArcLineVertex
-		#pragma geometry ArcLineGeometry
-		#pragma fragment ArcLineFragment
-
-		#include "Core.hlsl"
-
-		struct Attributes
-		{
-			float3 centerPositionOS		: POSITION;
-			float4 normalOSRadius		: NORMAL;
-			float4 fromPositionOSAngle	: TANGENT;
-			float4 color				: COLOR;
-		};
-
-		struct GeometryVaryings
-		{
-			float3 centerPositionOS		: POSITION;
-			float4 normalOSRadius		: TEXCOORD0;
-			float4 tangentOSAngle		: TEXCOORD1;
-			float3 bitangentOS			: TEXCOORD2;
-			float4 color				: TEXCOORD3;
-		};
-
-		struct FragmentVaryings
-		{
-			float4 positionCS	: SV_POSITION;
-			float4 color		: TEXCOORD0;
-		};
-
-		GeometryVaryings ArcLineVertex(Attributes input)
-		{
-			GeometryVaryings output;
-			output.centerPositionOS = input.centerPositionOS;
-			output.normalOSRadius = input.normalOSRadius;
-			output.tangentOSAngle = float4(normalize(input.fromPositionOSAngle.xyz), input.fromPositionOSAngle.w);
-			output.bitangentOS = cross(output.normalOSRadius.xyz, output.tangentOSAngle.xyz);
-			output.color = input.color;
-			return output;
-		}
-
-		[maxvertexcount(128)]
-		void ArcLineGeometry(point GeometryVaryings input[1], inout LineStream<FragmentVaryings> lineStream)
-		{
-			float3 center = input[0].centerPositionOS;
-			float3 normalOS = input[0].normalOSRadius.xyz;
-			float3 tangentOS = input[0].tangentOSAngle.xyz;
-			float3 bitangentOS = input[0].bitangentOS;
-			float radius = input[0].normalOSRadius.w;
-			float angle = input[0].tangentOSAngle.w;
-			float4 color = input[0].color;
-
-			float segments = 36.0;
-			for (int i = 0; i <= 36; ++i)
-			{
-				float u = cos(radians(i / segments * angle)) * radius;
-				float v = sin(radians(i / segments * angle)) * radius;
-
-				FragmentVaryings p1;
-				p1.positionCS = mul(VIEW_PROJECTION_MATRIX, mul(_ModelMatrix, float4(center + tangentOS * u + bitangentOS * v, 1.0)));
-				p1.color = color;
-				lineStream.Append(p1);
-			}
-			lineStream.RestartStrip();
-		}
-
-		float4 ArcLineFragment(FragmentVaryings input) : SV_TARGET
-		{
-			input.color.rgb *= 0.25;
-			return input.color;
-		}
-		HLSLEND
-	}
-	Pass	// Arc ignoring depth
-	{
-		Blend SrcAlpha OneMinusSrcAlpha
-		ZWrite Off
-		ZTest Always
-		Cull None
-
-		HLSLBEGIN
-		#pragma vertex ArcLineVertex
-		#pragma geometry ArcLineGeometry
-		#pragma fragment ArcLineFragment
-
-		#include "Core.hlsl"
-
-		struct Attributes
-		{
-			float3 centerPositionOS		: POSITION;
-			float4 normalOSRadius		: NORMAL;
-			float4 fromPositionOSAngle	: TANGENT;
-			float4 color				: COLOR;
-		};
-
-		struct GeometryVaryings
-		{
-			float3 centerPositionOS		: POSITION;
-			float4 normalOSRadius		: TEXCOORD0;
-			float4 tangentOSAngle		: TEXCOORD1;
-			float3 bitangentOS			: TEXCOORD2;
-			float4 color				: TEXCOORD3;
-		};
-
-		struct FragmentVaryings
-		{
-			float4 positionCS	: SV_POSITION;
-			float4 color		: TEXCOORD0;
-		};
-
-		GeometryVaryings ArcLineVertex(Attributes input)
-		{
-			GeometryVaryings output;
-			output.centerPositionOS = input.centerPositionOS;
-			output.normalOSRadius = input.normalOSRadius;
-			output.tangentOSAngle = float4(normalize(input.fromPositionOSAngle.xyz), input.fromPositionOSAngle.w);
-			output.bitangentOS = cross(output.normalOSRadius.xyz, output.tangentOSAngle.xyz);
-			output.color = input.color;
-			return output;
-		}
-
-		[maxvertexcount(128)]
-		void ArcLineGeometry(point GeometryVaryings input[1], inout LineStream<FragmentVaryings> lineStream)
-		{
-			float3 center = input[0].centerPositionOS;
-			float3 normalOS = input[0].normalOSRadius.xyz;
-			float3 tangentOS = input[0].tangentOSAngle.xyz;
-			float3 bitangentOS = input[0].bitangentOS;
-			float radius = input[0].normalOSRadius.w;
-			float angle = input[0].tangentOSAngle.w;
-			float4 color = input[0].color;
-
-			float segments = 36.0;
-			for (int i = 0; i <= 36; ++i)
-			{
-				float u = cos(radians(i / segments * angle)) * radius;
-				float v = sin(radians(i / segments * angle)) * radius;
-
-				FragmentVaryings p1;
-				p1.positionCS = mul(VIEW_PROJECTION_MATRIX, mul(_ModelMatrix, float4(center + tangentOS * u + bitangentOS * v, 1.0)));
-				p1.color = color;
-				lineStream.Append(p1);
-			}
-			lineStream.RestartStrip();
-		}
-
-		float4 ArcLineFragment(FragmentVaryings input) : SV_TARGET
-		{
-			return input.color;
-		}
-		HLSLEND
-	}
-	Pass	// Mesh less than depth
-	{
-		Blend SrcAlpha OneMinusSrcAlpha
-		ZWrite Off
+		ZTest [_ZTest]
 		Cull None
 
 		HLSLBEGIN
 		#pragma vertex ColorVertex
 		#pragma fragment ColorFragment
-
-		#include "Core.hlsl"
 
 		struct Attributes
 		{
@@ -394,95 +167,21 @@ Shader
 
 		float4 ColorFragment(Varyings input) : SV_TARGET
 		{
-			return float4(1, 1, 1, 1) * _Color;
+			return float4(1, 1, 1, 1) * _Color * _Alpha;
 		}
 		HLSLEND
 	}
-	Pass	// Mesh greater than depth
+	Pass	// Thick line
 	{
 		Blend SrcAlpha OneMinusSrcAlpha
 		ZWrite Off
-		ZTest Greater
-		Cull None
-
-		HLSLBEGIN
-		#pragma vertex ColorVertex
-		#pragma fragment ColorFragment
-
-		#include "Core.hlsl"
-
-		struct Attributes
-		{
-			float3 positionOS : POSITION;
-		};
-
-		struct Varyings
-		{
-			float4 positionCS : SV_POSITION;
-		};
-
-		Varyings ColorVertex(Attributes input)
-		{
-			Varyings output;
-			output.positionCS = mul(VIEW_PROJECTION_MATRIX, mul(_ModelMatrix, float4(input.positionOS, 1.0f)));
-			return output;
-		}
-
-		float4 ColorFragment(Varyings input) : SV_TARGET
-		{
-			return float4(0.25, 0.25, 0.25, 1) * _Color;
-		}
-		HLSLEND
-	}
-	Pass	// Mesh ignoring depth
-	{
-		Blend SrcAlpha OneMinusSrcAlpha
-		ZWrite Off
-		ZTest Always
-		Cull None
-
-		HLSLBEGIN
-		#pragma vertex ColorVertex
-		#pragma fragment ColorFragment
-
-		#include "Core.hlsl"
-
-		struct Attributes
-		{
-			float3 positionOS : POSITION;
-		};
-
-		struct Varyings
-		{
-			float4 positionCS : SV_POSITION;
-		};
-
-		Varyings ColorVertex(Attributes input)
-		{
-			Varyings output;
-			output.positionCS = mul(VIEW_PROJECTION_MATRIX, mul(_ModelMatrix, float4(input.positionOS, 1.0f)));
-			return output;
-		}
-
-		float4 ColorFragment(Varyings input) : SV_TARGET
-		{
-			return float4(1, 1, 1, 1) * _Color;
-		}
-		HLSLEND
-	}
-	Pass	// Thick line ignoring depth
-	{
-		Blend SrcAlpha OneMinusSrcAlpha
-		ZWrite Off
-		ZTest Always
+		ZTest [_ZTest]
 		Cull None
 
 		HLSLBEGIN
 		#pragma vertex ColorVertex
 		#pragma geometry ColorGeometry
 		#pragma fragment ColorFragment
-
-		#include "Core.hlsl"
 
 		struct Attributes
 		{
@@ -546,23 +245,21 @@ Shader
 
 		float4 ColorFragment(Varyings input) : SV_TARGET
 		{
-			return input.color;
+			return input.color * _Alpha;
 		}
 		HLSLEND
 	}
-	Pass	// Thick arc ignoring depth
+	Pass	// Thick arc
 	{
 		Blend SrcAlpha OneMinusSrcAlpha
 		ZWrite Off
-		ZTest Always
+		ZTest [_ZTest]
 		Cull None
 
 		HLSLBEGIN
 		#pragma vertex ArcLineVertex
 		#pragma geometry ArcLineGeometry
 		#pragma fragment ArcLineFragment
-
-		#include "Core.hlsl"
 
 		struct Attributes
 		{
@@ -647,7 +344,7 @@ Shader
 
 		float4 ArcLineFragment(FragmentVaryings input) : SV_TARGET
 		{
-			return input.color;
+			return input.color * _Alpha;
 		}
 		HLSLEND
 	}

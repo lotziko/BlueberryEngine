@@ -252,8 +252,7 @@ float3 CalculatePBR(SurfaceData surfaceData, InputData inputData)
 	float3 indirectSpecularTerm = 0;
 
 #if (PROBE_VOLUMES)
-	float3 totalDiffuse = 0;
-	float totalDiffuseWeight = 0;
+	float3 totalDiffuse = _AmbientLightColor.rgb;
 
 	[loop]
 	for (j = 0; j < MAX_LIGHTS; j++)
@@ -271,10 +270,9 @@ float3 CalculatePBR(SurfaceData surfaceData, InputData inputData)
 			continue;
 		}
 
-		totalDiffuse += SampleProbeVolume(inputData.positionWS, inputData.normalWS, data);
-		totalDiffuseWeight += 1;
+		totalDiffuse = lerp(totalDiffuse, SampleProbeVolume(inputData.positionWS, inputData.normalWS, data), 1.0);
 	}
-	indirectDiffuseTerm += CalculateIndirectDiffuse(inputData.normalWS, inputData.viewDirectionWS, surfaceData.roughness, totalDiffuse / max(totalDiffuseWeight, 1e-5));//lerp(inputData.bakedGI, totalDiffuse / max(totalDiffuseWeight, 1e-5), totalDiffuseWeight > 0.0));
+	indirectDiffuseTerm += CalculateIndirectDiffuse(inputData.normalWS, inputData.viewDirectionWS, surfaceData.roughness, totalDiffuse);//lerp(inputData.bakedGI, totalDiffuse / max(totalDiffuseWeight, 1e-5), totalDiffuseWeight > 0.0));
 #else
 	indirectDiffuseTerm += CalculateIndirectDiffuse(inputData.normalWS, inputData.viewDirectionWS, surfaceData.roughness, inputData.bakedGI);
 #endif

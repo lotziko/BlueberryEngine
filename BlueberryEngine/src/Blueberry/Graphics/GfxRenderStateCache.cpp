@@ -72,13 +72,13 @@ namespace Blueberry
 			data.vertexShader = variant.vertexShader;
 			data.geometryShader = variant.geometryShader;
 			data.fragmentShader = variant.fragmentShader;
-			data.cullMode = shaderPass.GetCullMode();
-			data.blendSrcColor = shaderPass.GetBlendSrcColor();
-			data.blendSrcAlpha = shaderPass.GetBlendSrcAlpha();
-			data.blendDstColor = shaderPass.GetBlendDstColor();
-			data.blendDstAlpha = shaderPass.GetBlendDstAlpha();
-			data.zTest = shaderPass.GetZTest();
-			data.zWrite = shaderPass.GetZWrite();
+			data.cullMode = material->m_Overrides[0] == 0 ? shaderPass.GetCullMode() : static_cast<CullMode>(material->m_Overrides[0] - 1);
+			data.blendSrcColor = material->m_Overrides[1] == 0 ? shaderPass.GetBlendSrcColor() : static_cast<BlendMode>(material->m_Overrides[1] - 1);
+			data.blendSrcAlpha = material->m_Overrides[2] == 0 ? shaderPass.GetBlendSrcAlpha() : static_cast<BlendMode>(material->m_Overrides[2] - 1);
+			data.blendDstColor = material->m_Overrides[3] == 0 ? shaderPass.GetBlendDstColor() : static_cast<BlendMode>(material->m_Overrides[3] - 1);
+			data.blendDstAlpha = material->m_Overrides[4] == 0 ? shaderPass.GetBlendDstAlpha() : static_cast<BlendMode>(material->m_Overrides[4] - 1);
+			data.zTest = material->m_Overrides[6] == 0 ? shaderPass.GetZTest() : static_cast<ZTest>(material->m_Overrides[6] - 1);
+			data.zWrite = material->m_Overrides[7] == 0 ? shaderPass.GetZWrite() : static_cast<ZWrite>(material->m_Overrides[7] - 1);
 			data.isValid = true;
 		}
 		else

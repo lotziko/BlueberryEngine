@@ -168,7 +168,7 @@ namespace Blueberry
 				{
 					if (m_Materials[i].IsValid())
 					{
-						opaqueMask[i] = m_Materials[i]->IsOpaque();
+						opaqueMask[i] = m_Materials[i]->GetRenderQueue() == RenderQueue::Opaque;
 					}
 				}
 				m_AccelerationStructure = GfxBottomLevelAccelerationStructure::Get(m_Mesh.Get(), opaqueMask);

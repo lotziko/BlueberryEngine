@@ -20,13 +20,14 @@
 #include "Editor\Misc\ImGuiHelper.h"
 #include "Editor\Inspector\RegisterObjectEditors.h"
 #include "Editor\Assets\RegisterAssetImporters.h"
+#include "Editor\Assets\EditorIcons.h"
+#include "Editor\Assets\ThumbnailCache.h"
 #include "Editor\Panels\Scene\SceneArea.h"
 #include "Editor\Panels\Scene\SceneObjectPicker.h"
 #include "Editor\Panels\Game\GameView.h"
 #include "Editor\Physics\EditorPhysicsShapeCache.h"
 
 #include "Editor\RegisterEditorTypes.h"
-#include "Editor\Assets\RegisterIcons.h"
 #include "Editor\Assets\AssetDB.h"
 #include "Editor\Assets\AssemblyManager.h"
 #include "Editor\Assets\EditorAssetLoader.h"
@@ -57,7 +58,8 @@ namespace Blueberry
 		RegisterEditorTypes();
 		RegisterAssetImporters();
 		RegisterObjectEditors();
-		RegisterIcons();
+		EditorIcons::Initialize();
+		ThumbnailCache::Initialize();
 		
 		if (AssemblyManager::CreateSolution())
 		{
@@ -256,6 +258,7 @@ namespace Blueberry
 							Physics::Enable();
 							//OpenXRRenderer::Initialize();
 							GameView::Open();
+							Selection::SetActiveObject(nullptr);
 							EditorSceneManager::Run();
 						}
 					}

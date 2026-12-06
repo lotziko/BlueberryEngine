@@ -6,6 +6,7 @@
 #include "Blueberry\Scene\Scene.h"
 #include "Blueberry\Core\ClassDB.h"
 #include "Blueberry\Core\ObjectCloner.h"
+#include "Blueberry\Graphics\Texture.h"
 
 #include "Editor\Selection.h"
 #include "Editor\EditorSceneManager.h"
@@ -16,6 +17,8 @@
 #include "Editor\Misc\EntityHelper.h"
 #include "Editor\Undo\UndoManager.h"
 #include "Editor\Events\SceneEvents.h"
+#include "Editor\Assets\EditorIcons.h"
+#include "Editor\Panels\Scene\SceneArea.h"
 
 #include <imgui\imgui_internal.h>
 
@@ -72,7 +75,7 @@ namespace Blueberry
 		ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
 		ImVec2 padding = ImGui::GetStyle().FramePadding;
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing.x, 0));
-		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(padding.x, spacing.y / 2));
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(padding.x, spacing.y / 2 + 1));
 		for (size_t i = 0; i < size; ++i)
 		{
 			TransformTreeNode& node = nodes[i];
@@ -119,46 +122,6 @@ namespace Blueberry
 			}
 
 			DrawNode(nodes, i);
-
-			ImVec2 pos = ImGui::GetCursorScreenPos();
-			if (ImGui::IsDragDropActive())
-			{
-				ImGui::Dummy(ImVec2(ImGui::GetContentRegionAvail().x, spacing.y));
-
-				if (ImGui::BeginDragDropTarget())
-				{
-					const ImGuiPayload* payload = ImGui::GetDragDropPayload();
-					if (payload != nullptr && payload->IsDataType("OBJECT_ID"))
-					{
-						ObjectId* id = static_cast<ObjectId*>(payload->Data);
-						Object* object = ObjectDB::GetObject(*id);
-
-						if (ImGui::AcceptDragDropPayload("OBJECT_ID"))
-						{
-							Entity* selectedEntity = static_cast<Entity*>(object);
-							Transform* transform = selectedEntity->GetTransform();
-							Transform* parent = entity->GetTransform()->GetParent();
-							size_t index = entity->GetTransform()->GetSiblingIndex() + 1;
-							if (transform->GetParent() == parent)
-							{
-								size_t currentIndex = transform->GetSiblingIndex();
-								if (currentIndex < index)
-								{
-									--index;
-								}
-								UndoManager::SetTransformParent(transform, parent, index);
-							}
-							else
-							{
-								UndoManager::SetTransformParent(transform, parent, index);
-							}
-							Invalidate();
-						}
-					}
-					ImGui::EndDragDropTarget();
-				}
-			}
-			ImGui::SetCursorScreenPos(pos);
 
 			if (hasChildren && opened) 
 			{
@@ -305,10 +268,42 @@ namespace Blueberry
 				ObjectId* id = static_cast<ObjectId*>(payload->Data);
 				Object* object = ObjectDB::GetObject(*id);
 
-				if (object != nullptr && object != entity && ImGui::AcceptDragDropPayload("OBJECT_ID"))
+				enum class DropMode
+				{
+					Top,
+					Center,
+					Bottom,
+				};
+
+				ImGuiContext* context = ImGui::GetCurrentContext();
+				ImDrawList* drawList = ImGui::GetWindowDrawList();
+				ImGuiStyle& style = ImGui::GetStyle();
+				ImVec2 pos = ImGui::GetMousePos();
+				ImRect rect = context->DragDropTargetRect;
+				rect.ClipWith(context->DragDropTargetClipRect);
+				rect.Expand(style.DragDropTargetPadding - 2);
+				ImU32 col = ImGui::GetColorU32(ImGuiCol_DragDropTarget);
+				float borderHeight = (rect.Max.y - rect.Min.y) * 0.25f;
+				DropMode dropMode = pos.y - rect.Min.y < borderHeight ? DropMode::Top : (rect.Max.y - pos.y < borderHeight ? DropMode::Bottom : DropMode::Center);
+
+				drawList->PushClipRectFullScreen();
+				switch (dropMode)
+				{
+				case DropMode::Top:
+					drawList->AddLine(ImVec2(rect.Min.x, rect.Min.y + style.DragDropTargetBorderSize * 0.5f), ImVec2(rect.Max.x, rect.Min.y + style.DragDropTargetBorderSize * 0.5f), col, style.DragDropTargetBorderSize);
+					break;
+				case DropMode::Center:
+					drawList->AddRect(rect.Min, rect.Max, col, style.DragDropTargetRounding, 0, style.DragDropTargetBorderSize);
+					break;
+				case DropMode::Bottom:
+					drawList->AddLine(ImVec2(rect.Min.x, rect.Max.y - style.DragDropTargetBorderSize * 0.5f), ImVec2(rect.Max.x, rect.Max.y - style.DragDropTargetBorderSize * 0.5f), col, style.DragDropTargetBorderSize);
+					break;
+				}
+				drawList->PopClipRect();
+
+				if (object != nullptr && object != entity && ImGui::AcceptDragDropPayload("OBJECT_ID", ImGuiDragDropFlags_AcceptNoDrawDefaultRect))
 				{
 					m_ExpandedNodes.insert(entity->GetObjectId());
-					Transform* parent = entity->GetTransform();
 					List<Object*> objectsToReparent;
 					if (Selection::IsActiveObject(object))
 					{
@@ -318,17 +313,72 @@ namespace Blueberry
 					{
 						objectsToReparent.push_back(object);
 					}
-					for (Object* object : objectsToReparent)
+					switch (dropMode)
 					{
-						if (object->GetType() == Entity::Type)
+					case DropMode::Top:
+					{
+						Transform* transform = entity->GetTransform();
+						size_t siblingIndex = transform->GetSiblingIndex();
+						Transform* parent = transform->GetParent();
+						for (Object* object : objectsToReparent)
 						{
-							Entity* selectedEntity = static_cast<Entity*>(object);
-							if (entity != selectedEntity)
+							if (object->GetType() == Entity::Type)
 							{
-								Transform* transform = selectedEntity->GetTransform();
-								UndoManager::SetTransformParent(transform, parent, parent->GetChildrenCount());
+								Entity* reparentEntity = static_cast<Entity*>(object);
+								if (entity != reparentEntity)
+								{
+									Transform* reparentTransform = reparentEntity->GetTransform();
+									if (reparentTransform->GetParent() == parent && reparentTransform->GetSiblingIndex() < siblingIndex)
+									{
+										--siblingIndex;
+									}
+									UndoManager::SetTransformParent(reparentTransform, parent, true, siblingIndex);
+									++siblingIndex;
+								}
 							}
 						}
+					}
+					break;
+					case DropMode::Center:
+					{
+						Transform* parent = entity->GetTransform();
+						for (Object* object : objectsToReparent)
+						{
+							if (object->GetType() == Entity::Type)
+							{
+								Entity* reparentEntity = static_cast<Entity*>(object);
+								if (entity != reparentEntity)
+								{
+									UndoManager::SetTransformParent(reparentEntity->GetTransform(), parent, true, parent->GetChildrenCount());
+								}
+							}
+						}
+					}
+					break;
+					case DropMode::Bottom:
+					{
+						Transform* transform = entity->GetTransform();
+						size_t siblingIndex = transform->GetSiblingIndex() + 1;
+						Transform* parent = transform->GetParent();
+						for (Object* object : objectsToReparent)
+						{
+							if (object->GetType() == Entity::Type)
+							{
+								Entity* reparentEntity = static_cast<Entity*>(object);
+								if (entity != reparentEntity)
+								{
+									Transform* reparentTransform = reparentEntity->GetTransform();
+									if (reparentTransform->GetParent() == parent && reparentTransform->GetSiblingIndex() < siblingIndex)
+									{
+										--siblingIndex;
+									}
+									UndoManager::SetTransformParent(reparentTransform, parent, true, siblingIndex);
+									++siblingIndex;
+								}
+							}
+						}
+					}
+					break;
 					}
 					Invalidate();
 				}
@@ -341,6 +391,7 @@ namespace Blueberry
 			DrawCreateEntity();
 			DrawCloneEntity();
 			DrawUnpackPrefabEntity();
+			DrawEditPrefabEntity();
 			DrawDestroyEntity();
 			ImGui::EndPopup();
 		}
@@ -350,7 +401,20 @@ namespace Blueberry
 			static bool isRenaming = false;
 			static char buf[256];
 
-			ImGui::SameLine();
+			static ImVec4 colors[3] = { ImGui::GetStyleColorVec4(ImGuiCol_Text), ImGui::GetStyleColorVec4(ImGuiCol_SeparatorActive), ImGui::GetStyleColorVec4(ImGuiCol_SeparatorActive) };
+			static ImVec4 iconColors[3] = { ImGui::GetStyleColorVec4(ImGuiCol_Text), ImGui::GetStyleColorVec4(ImGuiCol_SeparatorActive), ImGui::GetStyleColorVec4(ImGuiCol_Text) };
+			static ImAtlasIcon icons[3] = { EditorIcons::GetTransformIconSmall0(), EditorIcons::GetTransformIconSmall1(), EditorIcons::GetTransformIconSmall0() };
+
+			bool isActive = entity->IsActiveInHierarchy();
+			ImVec4 color = colors[node.type];
+			ImVec4 iconColor = iconColors[node.type];
+			if (!isActive)
+			{
+				color.w *= 0.5f;
+				iconColor.w *= 0.5f;
+			}
+
+			ImGui::SameLine(0.0f, 0.0f);
 			if (entity == m_RenamingEntity)
 			{
 				if (!isRenaming)
@@ -361,7 +425,9 @@ namespace Blueberry
 					isRenaming = true;
 				}
 
-				String name = entity->GetName();
+				ImVec2 pos = ImGui::GetCursorScreenPos();
+				ImGui::AddImageIcon(ImGui::GetWindowDrawList(), icons[node.type], ImVec2(pos.x, pos.y + 2), ImVec2(pos.x + 20, pos.y + 22), ImGui::ColorConvertFloat4ToU32(iconColor));
+				ImGui::SameLine(0.0f, 25.0f);
 				ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
 				ImGui::InputText("###rename", buf, 256, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
 
@@ -376,13 +442,9 @@ namespace Blueberry
 			}
 			else
 			{
-				bool isActive = entity->IsActiveInHierarchy();
-				static ImVec4 colors[3] = { ImGui::GetStyleColorVec4(ImGuiCol_Text), ImGui::GetStyleColorVec4(ImGuiCol_SeparatorActive), ImGui::GetStyleColorVec4(ImGuiCol_SeparatorActive) };
-				ImVec4 color = colors[node.type];
-				if (!isActive)
-				{
-					color.w *= 0.5f;
-				}
+				ImVec2 pos = ImGui::GetCursorScreenPos();
+				ImGui::AddImageIcon(ImGui::GetWindowDrawList(), icons[node.type], ImVec2(pos.x, pos.y + 2), ImVec2(pos.x + 20, pos.y + 22), ImGui::ColorConvertFloat4ToU32(iconColor));
+				ImGui::SameLine(0.0f, 25.0f);
 				ImGui::PushStyleColor(ImGuiCol_Text, color);
 				ImGui::Text(entity->GetName().c_str());
 				ImGui::PopStyleColor();
@@ -422,7 +484,7 @@ namespace Blueberry
 				{
 					Entity* entity = EntityHelper::Create("Empty Entity");
 					UndoManager::AddEntity(entity);
-					UndoManager::SetTransformParent(entity->GetTransform(), selectedEntity->GetTransform()->GetParent(), selectedEntity->GetTransform()->GetSiblingIndex());
+					UndoManager::SetTransformParent(entity->GetTransform(), selectedEntity->GetTransform()->GetParent(), false, selectedEntity->GetTransform()->GetSiblingIndex());
 					UndoManager::SetTransformParent(selectedEntity->GetTransform(), entity->GetTransform());
 					m_RenamingEntity = entity;
 					m_ExpandedNodes.insert(entity->GetObjectId());
@@ -488,6 +550,24 @@ namespace Blueberry
 				{
 					PrefabManager::UnpackPrefabInstance(selectedEntity);
 					Invalidate();
+				}
+			}
+		}
+	}
+
+	void SceneHierarchy::DrawEditPrefabEntity()
+	{
+		Object* selectedObject = Selection::GetActiveObject();
+		if (selectedObject != nullptr && selectedObject->IsClassType(Entity::Type))
+		{
+			if (ImGui::MenuItem("Edit prefab"))
+			{
+				if (EditorWindow::Save(SceneArea::Type))
+				{
+					UndoManager::Clear();
+					Entity* root = PrefabManager::GetInstance(selectedObject)->GetSource()->GetEntity();
+					EditorSceneManager::OpenPrefab(root);
+					Selection::SetActiveObject(root);
 				}
 			}
 		}

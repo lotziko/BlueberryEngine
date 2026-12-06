@@ -19,5 +19,7 @@ namespace Blueberry
 
 		SerializedProperty m_ShaderProperty;
 		SerializedProperty m_TexturesProperty;
+		SerializedProperty m_FloatsProperty;
+		SerializedProperty m_RenderQueueProperty;
 	};
 }

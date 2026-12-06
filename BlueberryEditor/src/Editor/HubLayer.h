@@ -24,5 +24,6 @@ namespace Blueberry
 
 	private:
 		std::function<void(Layer*, WString)> m_Callback;
+		WString m_Path;
 	};
 }

@@ -59,22 +59,39 @@ namespace ImGuiEx {
 
 struct CanvasView
 {
-    ImVec2 Origin;
-    float  Scale  = 1.0f;
-    float  InvScale = 1.0f;
-
     CanvasView() = default;
     CanvasView(const ImVec2& origin, float scale)
-        : Origin(origin)
-        , Scale(scale)
-        , InvScale(scale ? 1.0f / scale : 0.0f)
+        : m_Origin(origin)
     {
+        SetScale(scale);
     }
 
     void Set(const ImVec2& origin, float scale)
     {
         *this = CanvasView(origin, scale);
     }
+
+    const ImVec2& Origin()   const { return m_Origin; }
+    float         Scale()    const { return m_Scale; }
+    float         InvScale() const { return m_InvScale; }
+
+    void SetOrigin(const ImVec2& origin) { m_Origin = origin; }
+
+    // Scale must be positive and finite; any other is ignored.
+    void SetScale(float scale)
+    {
+        IM_ASSERT(scale > 0.0f && scale <= FLT_MAX && "Canvas view scale must be positive and finite.");
+        if (!(scale > 0.0f && scale <= FLT_MAX))
+            return;
+
+        m_Scale    = scale;
+        m_InvScale = 1.0f / scale;
+    }
+
+private:
+    ImVec2 m_Origin;
+    float  m_Scale    = 1.0f;
+    float  m_InvScale = 1.0f;
 };
 
 // Canvas widget represent view over infinite plane.
@@ -98,9 +115,8 @@ struct Canvas
 {
     // Begins drawing content of canvas plane.
     //
-    // When false is returned that mean canvas is not visible to the
-    // user can drawing should be skipped and End() not called.
-    // When true is returned drawing must be ended with call to End().
+    // Returns true, and drawing must be ended with call to End(). A canvas
+    // out of view clips its content away; check IsVisible() to skip it.
     //
     // If any size component is equal to zero or less canvas will
     // automatically expand to all available area on that axis.
@@ -117,6 +133,12 @@ struct Canvas
     //
     // Must be called only when Begin() retuned true.
     IMGUIEX_CANVAS_API void End();
+
+    // Returns true if any part of the canvas is visible.
+    //
+    // Note:
+    //     Valid after call to Begin().
+    bool IsVisible() const { return m_IsVisible; }
 
     // Sets visible region of canvas plane.
     //
@@ -188,10 +210,10 @@ struct Canvas
     //
     // Origin is an offset of infinite plane origin from top left
     // corner of the canvas.
-    const ImVec2& ViewOrigin()  const { return m_View.Origin; }
+    const ImVec2& ViewOrigin()  const { return m_View.Origin(); }
 
     // Returns scale of the view.
-    float ViewScale() const { return m_View.Scale; }
+    float ViewScale() const { return m_View.Scale(); }
 
     // Returns true if canvas is suspended.
     //
@@ -211,6 +233,7 @@ private:
     };
 # endif
 
+    ImVec2 CalcViewTransformPosition(const CanvasView& view) const;
     void UpdateViewTransformPosition();
 
     void SaveInputState();
@@ -223,13 +246,19 @@ private:
     void LeaveLocalSpace();
 
     bool m_InBeginEnd = false;
+    bool m_IsVisible = false;
 
     ImVec2 m_WidgetPosition;
     ImVec2 m_WidgetSize;
     ImRect m_WidgetRect;
 
+    ImGuiWindow* m_Window = nullptr;
     ImDrawList* m_DrawList = nullptr;
     int m_ExpectedChannel = 0;
+    int m_ClipRectStackSize = 0;
+    ImVector<ImVec4> m_SuspendedClipRects;
+    ImVec4 m_ScreenClipRect;
+    ImVec4 m_LocalClipRect;
 
 # if IMGUI_EX_CANVAS_DEFERED()
     ImVector<Range> m_Ranges;
@@ -247,15 +276,33 @@ private:
 
     int m_SuspendCounter = 0;
 
+# if IMGUI_VERSION_NUM >= 19292
+    float m_LastPixelDensity = 1.0f;
+# else
     float m_LastFringeScale = 1.0f;
+    float m_LastCurveTessellationTol = 1.25f;
+# endif
 
     ImVec2 m_MousePosBackup;
     ImVec2 m_MousePosPrevBackup;
+    ImVec2 m_MouseDeltaBackup;
+    ImVec2 m_ImeInputPosBackup;
     ImVec2 m_MouseClickedPosBackup[IM_ARRAYSIZE(ImGuiIO::MouseClickedPos)];
     ImVec2 m_WindowCursorMaxBackup;
+    ImVec2 m_WindowIdealMaxBackup;
+    ImVec2 m_WindowPosBackup;
+    float  m_WindowIndentBackup = 0.0f;
+    float  m_WindowColumnsOffsetBackup = 0.0f;
+    float  m_WindowGroupOffsetBackup = 0.0f;
+    ImRect m_WindowWorkRectBackup;
+    ImRect m_WindowContentRegionRectBackup;
+    float  m_LocalIndent = 0.0f;
+    float  m_LocalColumnsOffset = 0.0f;
+    float  m_LocalGroupOffset = 0.0f;
+    ImRect m_LocalWorkRect;
+    ImRect m_LocalContentRegionRect;
 
 # if defined(IMGUI_HAS_VIEWPORT)
-    ImVec2 m_WindowPosBackup;
     ImVec2 m_ViewportPosBackup;
     ImVec2 m_ViewportSizeBackup;
 # if IMGUI_VERSION_NUM > 18002

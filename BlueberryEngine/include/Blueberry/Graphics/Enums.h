@@ -45,6 +45,13 @@ namespace Blueberry
 		CompareDepth
 	};
 
+	enum class RenderQueue
+	{
+		Opaque,
+		AlphaClip,
+		Transparent
+	};
+
 	enum class TextureFormat
 	{
 		None = 0,
@@ -135,6 +142,11 @@ namespace Blueberry
 		OneMinusSrcAlpha
 	};
 
+	enum class BlendOperation
+	{
+		Add
+	};
+
 	enum class ZWrite
 	{
 		Off,
@@ -151,13 +163,6 @@ namespace Blueberry
 		NotEqual,
 		GreaterEqual,
 		Always
-	};
-
-	enum class SurfaceType
-	{
-		Opaque,
-		Transparent,
-		DepthTransparent
 	};
 
 	enum class Topology

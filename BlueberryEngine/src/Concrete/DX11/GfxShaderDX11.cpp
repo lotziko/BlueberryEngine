@@ -55,7 +55,7 @@ namespace Blueberry
 				size_t texturePairIndex = UINT64_MAX;
 				for (size_t j = 0; j < m_TextureSRVSamplerSlots.size(); ++j)
 				{
-					if (m_TextureSRVSamplerSlots[j].first == textureHash)
+					if (m_TextureSRVSamplerSlots[j].id == textureHash)
 					{
 						texturePairIndex = j;
 						break;
@@ -63,19 +63,19 @@ namespace Blueberry
 				}
 				if (texturePairIndex == UINT64_MAX)
 				{
-					m_TextureSRVSamplerSlots.push_back(std::make_pair(textureHash, std::make_pair(bindPoint, UINT8_MAX)));
+					m_TextureSRVSamplerSlots.push_back({ textureHash, bindPoint, UINT8_MAX });
 				}
 				else
 				{
-					m_TextureSRVSamplerSlots[texturePairIndex].second.first = bindPoint;
+					m_TextureSRVSamplerSlots[texturePairIndex].srvIndex = bindPoint;
 				}
 			}
 			break;
 			case D3D_SIT_CBUFFER:
-				m_ConstantBufferSlots.push_back(std::make_pair(TO_HASH(String(inputBindDesc.Name)), bindPoint));
+				m_ConstantBufferSlots.push_back({ TO_HASH(String(inputBindDesc.Name)), bindPoint });
 				break;
 			case D3D_SIT_STRUCTURED:
-				m_BufferSRVSlots.push_back(std::make_pair(TO_HASH(String(inputBindDesc.Name)), bindPoint));
+				m_BufferSRVSlots.push_back({ TO_HASH(String(inputBindDesc.Name)), bindPoint });
 				break;
 			case D3D_SIT_SAMPLER:
 			{
@@ -86,7 +86,7 @@ namespace Blueberry
 				WrapMode wrapMode;
 				if (SamplerHelper::ParseName(samplerHash, filterMode, wrapMode))
 				{
-					m_StaticSamplerSlots.push_back(std::make_tuple(filterMode, wrapMode, inputBindDesc.BindPoint));
+					m_StaticSamplerSlots.push_back({ filterMode, wrapMode, bindPoint });
 				}
 				else
 				{
@@ -98,7 +98,7 @@ namespace Blueberry
 						size_t texturePairIndex = UINT64_MAX;
 						for (size_t j = 0; j < m_TextureSRVSamplerSlots.size(); ++j)
 						{
-							if (m_TextureSRVSamplerSlots[j].first == samplerHash)
+							if (m_TextureSRVSamplerSlots[j].id == samplerHash)
 							{
 								texturePairIndex = j;
 								break;
@@ -106,11 +106,11 @@ namespace Blueberry
 						}
 						if (texturePairIndex == UINT64_MAX)
 						{
-							m_TextureSRVSamplerSlots.push_back(std::make_pair(samplerHash, std::make_pair(UINT8_MAX, bindPoint)));
+							m_TextureSRVSamplerSlots.push_back({ samplerHash, UINT8_MAX, bindPoint });
 						}
 						else
 						{
-							m_TextureSRVSamplerSlots[texturePairIndex].second.second = bindPoint;
+							m_TextureSRVSamplerSlots[texturePairIndex].samplerIndex = bindPoint;
 						}
 					}
 					else
@@ -289,7 +289,7 @@ namespace Blueberry
 			uint8_t bindPoint = static_cast<uint8_t>(inputBindDesc.BindPoint);
 			if (inputBindDesc.Type == D3D_SIT_CBUFFER)
 			{
-				m_ConstantBufferSlots.push_back(std::make_pair(TO_HASH(String(inputBindDesc.Name)), bindPoint));
+				m_ConstantBufferSlots.push_back({ TO_HASH(String(inputBindDesc.Name)), bindPoint });
 			}
 		}
 
@@ -338,7 +338,7 @@ namespace Blueberry
 				size_t texturePairIndex = UINT64_MAX;
 				for (size_t j = 0; j < m_TextureSRVSamplerSlots.size(); ++j)
 				{
-					if (m_TextureSRVSamplerSlots[j].first == textureHash)
+					if (m_TextureSRVSamplerSlots[j].id == textureHash)
 					{
 						texturePairIndex = j;
 						break;
@@ -346,19 +346,36 @@ namespace Blueberry
 				}
 				if (texturePairIndex == UINT64_MAX)
 				{
-					m_TextureSRVSamplerSlots.push_back(std::make_pair(textureHash, std::make_pair(bindPoint, UINT8_MAX)));
+					m_TextureSRVSamplerSlots.push_back({ textureHash, bindPoint, UINT8_MAX });
 				}
 				else
 				{
-					m_TextureSRVSamplerSlots[texturePairIndex].second.first = bindPoint;
+					m_TextureSRVSamplerSlots[texturePairIndex].srvIndex = bindPoint;
 				}
 			}
 			break;
 			case D3D_SIT_CBUFFER:
-				m_ConstantBufferSlots.push_back(std::make_pair(TO_HASH(String(inputBindDesc.Name)), bindPoint));
+				if (strcmp(inputBindDesc.Name, "PerMaterialData") == 0)
+				{
+					m_PerMaterialDataCbvIndex = bindPoint;
+					ID3D11ShaderReflectionConstantBuffer* materialBuffer = pixelShaderReflection->GetConstantBufferByName(inputBindDesc.Name);
+					D3D11_SHADER_BUFFER_DESC bufferDesc = {};
+					materialBuffer->GetDesc(&bufferDesc);
+					for (UINT j = 0; j < bufferDesc.Variables; ++j)
+					{
+						ID3D11ShaderReflectionVariable* variable = materialBuffer->GetVariableByIndex(j);
+						D3D11_SHADER_VARIABLE_DESC variableDesc = {};
+						variable->GetDesc(&variableDesc);
+						m_FieldSlots.push_back({ TO_HASH(String(variableDesc.Name)), variableDesc.StartOffset });
+					}
+				}
+				else
+				{
+					m_ConstantBufferSlots.push_back({ TO_HASH(String(inputBindDesc.Name)), bindPoint });
+				}
 				break;
 			case D3D_SIT_STRUCTURED:
-				m_BufferSRVSlots.push_back(std::make_pair(TO_HASH(String(inputBindDesc.Name)), bindPoint));
+				m_BufferSRVSlots.push_back({ TO_HASH(String(inputBindDesc.Name)), bindPoint });
 				break;
 			case D3D_SIT_SAMPLER:
 			{
@@ -369,7 +386,7 @@ namespace Blueberry
 				WrapMode wrapMode;
 				if (SamplerHelper::ParseName(samplerHash, filterMode, wrapMode))
 				{
-					m_StaticSamplerSlots.push_back(std::make_tuple(filterMode, wrapMode, inputBindDesc.BindPoint));
+					m_StaticSamplerSlots.push_back({ filterMode, wrapMode, bindPoint });
 				}
 				else
 				{
@@ -381,7 +398,7 @@ namespace Blueberry
 						size_t texturePairIndex = UINT64_MAX;
 						for (size_t j = 0; j < m_TextureSRVSamplerSlots.size(); ++j)
 						{
-							if (m_TextureSRVSamplerSlots[j].first == samplerHash)
+							if (m_TextureSRVSamplerSlots[j].id == samplerHash)
 							{
 								texturePairIndex = j;
 								break;
@@ -389,11 +406,11 @@ namespace Blueberry
 						}
 						if (texturePairIndex == UINT64_MAX)
 						{
-							m_TextureSRVSamplerSlots.push_back(std::make_pair(samplerHash, std::make_pair(UINT8_MAX, bindPoint)));
+							m_TextureSRVSamplerSlots.push_back({ samplerHash, UINT8_MAX, bindPoint });
 						}
 						else
 						{
-							m_TextureSRVSamplerSlots[texturePairIndex].second.second = bindPoint;
+							m_TextureSRVSamplerSlots[texturePairIndex].samplerIndex = bindPoint;
 						}
 					}
 					else

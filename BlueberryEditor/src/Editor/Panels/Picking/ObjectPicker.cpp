@@ -6,11 +6,12 @@
 #include "Blueberry\Graphics\Texture2D.h"
 
 #include "Editor\Selection.h"
-#include "Editor\Assets\IconDB.h"
 #include "Editor\Assets\ThumbnailCache.h"
 #include "Editor\Misc\ImGuiHelper.h"
 
 #include <imgui\imgui.h>
+
+#include "Blueberry\Graphics\DefaultTextures.h"
 
 namespace Blueberry
 {
@@ -163,7 +164,7 @@ namespace Blueberry
 		ImGui::PushID("None");
 		ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.5f, 1.0f));
 
-		if (ImGui::Selectable("None", selected, ImGuiSelectableFlags_DontClosePopups, ImVec2(style.ProjectCellSize, style.ProjectCellSize)))
+		if (ImGui::Selectable("None", selected, ImGuiSelectableFlags_NoAutoClosePopups, ImVec2(style.ProjectCellSize, style.ProjectCellSize)))
 		{
 			isSelected = true;
 		}
@@ -183,18 +184,17 @@ namespace Blueberry
 		ImGui::PushID(object->GetObjectId());
 		ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.5f, 1.0f));
 
-		if (ImGui::Selectable(object->GetName().c_str(), selected, ImGuiSelectableFlags_DontClosePopups, ImVec2(style.ProjectCellSize, style.ProjectCellSize)))
+		if (ImGui::Selectable(object->GetName().c_str(), selected, ImGuiSelectableFlags_NoAutoClosePopups, ImVec2(style.ProjectCellSize, style.ProjectCellSize)))
 		{
 			isSelected = true;
 		}
 
-		Texture* icon = ThumbnailCache::GetThumbnail(object);
-		if (icon == nullptr || !icon->IsDefaultState())
+		if (ImGui::IsItemVisible())
 		{
-			icon = IconDB::GetAssetIcon(object);
+			ImAtlasIcon thumbnail = ThumbnailCache::GetThumbnail(object);
+			ImGui::AddImageIcon(ImGui::GetWindowDrawList(), thumbnail, ImVec2(screenPos.x + style.ProjectCellIconPadding, screenPos.y), ImVec2(screenPos.x + style.ProjectCellSize - style.ProjectCellIconPadding, screenPos.y + style.ProjectCellSize - style.ProjectCellIconPadding * 2));
 		}
-		ImGui::GetWindowDrawList()->AddImage(reinterpret_cast<ImTextureID>(icon->GetHandle()), ImVec2(screenPos.x + style.ProjectCellIconPadding, screenPos.y), ImVec2(screenPos.x + style.ProjectCellSize - style.ProjectCellIconPadding, screenPos.y + style.ProjectCellSize - style.ProjectCellIconPadding * 2));
-
+		
 		ImGui::PopStyleVar();
 		ImGui::PopID();
 		return isSelected;

@@ -236,7 +236,7 @@ namespace Blueberry
 							recordState.bindlessIndexes[texture.samplerSlot] = sampler;
 						}
 					}
-					pipelineState.hitGroupShaderTable.AddRecord(instanceData.material->IsOpaque() ? hitGroup0Identifier : hitGroup1Identifier, D3D12_SHADER_IDENTIFIER_SIZE_IN_BYTES, &recordState, sizeof(GfxRayTracingRecordStateDX12));
+					pipelineState.hitGroupShaderTable.AddRecord(instanceData.material->GetRenderQueue() == RenderQueue::Opaque ? hitGroup0Identifier : hitGroup1Identifier, D3D12_SHADER_IDENTIFIER_SIZE_IN_BYTES, &recordState, sizeof(GfxRayTracingRecordStateDX12));
 				}
 				else
 				{
@@ -280,7 +280,7 @@ namespace Blueberry
 							recordState.bindlessIndexes[texture.samplerSlot] = sampler;
 						}
 					}
-					pipelineState.hitGroupShaderTable.AddRecord(instanceData.material->IsOpaque() ? hitGroup0Identifier : hitGroup1Identifier, D3D12_SHADER_IDENTIFIER_SIZE_IN_BYTES, &recordState, sizeof(GfxRayTracingRecordStateDX12));
+					pipelineState.hitGroupShaderTable.AddRecord(instanceData.material->GetRenderQueue() == RenderQueue::Opaque ? hitGroup0Identifier : hitGroup1Identifier, D3D12_SHADER_IDENTIFIER_SIZE_IN_BYTES, &recordState, sizeof(GfxRayTracingRecordStateDX12));
 					bindingState.materialBindings.insert_or_assign(instanceData.material->GetObjectId(), std::move(materialBinding));
 				}
 			}

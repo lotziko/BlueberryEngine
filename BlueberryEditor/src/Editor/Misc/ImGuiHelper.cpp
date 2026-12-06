@@ -9,15 +9,19 @@
 #include "Editor\Panels\Project\ProjectBrowser.h"
 #include "Editor\Serialization\SerializedProperty.h"
 #include "Editor\Assets\AssetDB.h"
+#include "Editor\Misc\TextureHelper.h"
 
 #include <imgui\imgui_internal.h>
 #include <imgui\misc\freetype\imgui_freetype.h>
 #include <imgui\misc\cpp\imgui_stdlib.h>
+#include <directxtex\DirectXTex.h>
+
+using namespace Blueberry;
 
 ImGui::EditorContext* ImGui::GEditor = NULL;
 ImGui::ClearOverrideEvent ImGui::Events::s_ClearedOverride = {};
 
-static Blueberry::List<bool> s_ChangeStack = {};
+static List<bool> s_ChangeStack = {};
 static bool s_MixedValue = false;
 static bool s_ShowPopup = false;
 static int s_LabelIndent = 0;
@@ -58,7 +62,7 @@ if (s_MixedValue)\
 ImGui::PopStyleVar();\
 ImGui::PopID();\
 
-Blueberry::SerializedProperty* ImGui::ClearOverrideEventArgs::GetProperty()
+SerializedProperty* ImGui::ClearOverrideEventArgs::GetProperty()
 {
 	return m_Property;
 }
@@ -79,21 +83,21 @@ ImGui::EditorStyle& ImGui::GetEditorStyle()
 	return GEditor->Style;
 }
 
-bool ImGui::Property(Blueberry::SerializedProperty* property)
+bool ImGui::Property(SerializedProperty* property)
 {
 	return Property(property, property->GetDisplayName().c_str());
 }
 
-ImVec2 GetPropertyHeight(Blueberry::SerializedProperty* property)
+ImVec2 GetPropertyHeight(SerializedProperty* property)
 {
-	if (property->GetType() == Blueberry::BindingType::DataList)
+	if (property->GetType() == BindingType::DataList)
 	{
 		return ImVec2(0, 0);
 	}
 	return ImVec2(ImGui::GetContentRegionAvail().x, property->GetListSize() * (ImGui::GetFontSize() + ImGui::GetStyle().FramePadding.y * 2.0f + ImGui::GetStyle().ItemSpacing.y) + 6);
 }
 
-bool ImGui::Property(Blueberry::SerializedProperty* property, const char* label)
+bool ImGui::Property(SerializedProperty* property, const char* label)
 {
 	ImGui::PushID(static_cast<int>(property->GetId()));
 	if (property->IsOverriden())
@@ -108,7 +112,7 @@ bool ImGui::Property(Blueberry::SerializedProperty* property, const char* label)
 	bool result = false;
 	switch (property->GetType())
 	{
-	case Blueberry::BindingType::Bool:
+	case BindingType::Bool:
 	{
 		bool value = property->GetBool();
 		if (ImGui::BoolEdit(label, &value))
@@ -118,7 +122,7 @@ bool ImGui::Property(Blueberry::SerializedProperty* property, const char* label)
 		}
 	}
 	break;
-	case Blueberry::BindingType::Int:
+	case BindingType::Int:
 	{
 		int value = property->GetInt();
 		if (ImGui::IntEdit(label, &value))
@@ -128,7 +132,7 @@ bool ImGui::Property(Blueberry::SerializedProperty* property, const char* label)
 		}
 	}
 	break;
-	case Blueberry::BindingType::Uint:
+	case BindingType::Uint:
 	{
 		uint32_t value = property->GetUint();
 		if (ImGui::UintEdit(label, &value))
@@ -138,7 +142,7 @@ bool ImGui::Property(Blueberry::SerializedProperty* property, const char* label)
 		}
 	}
 	break;
-	case Blueberry::BindingType::Float:
+	case BindingType::Float:
 	{
 		float value = property->GetFloat();
 		if (ImGui::FloatEdit(label, &value))
@@ -148,29 +152,29 @@ bool ImGui::Property(Blueberry::SerializedProperty* property, const char* label)
 		}
 	}
 	break;
-	case Blueberry::BindingType::Enum:
+	case BindingType::Enum:
 	{
 		int value = property->GetInt();
-		if (ImGui::EnumEdit(label, &value, static_cast<Blueberry::List<Blueberry::String>*>(property->GetHintData())))
+		if (ImGui::EnumEdit(label, &value, static_cast<List<String>*>(property->GetHintData())))
 		{
 			property->SetInt(value);
 			result = true;
 		}
 	}
 	break;
-	case Blueberry::BindingType::String:
+	case BindingType::String:
 	{
-		Blueberry::String value = property->GetString();
+		String value = property->GetString();
 		if (ImGui::StringEdit(label, &value)) // TODO mixed
 		{
-			property->SetString(Blueberry::String(value.data()));
+			property->SetString(String(value.data()));
 			result = true;
 		}
 	}
 	break;
-	case Blueberry::BindingType::Vector2:
+	case BindingType::Vector2:
 	{
-		Blueberry::Vector2 value = property->GetVector2();
+		Vector2 value = property->GetVector2();
 		if (ImGui::DragVector2(label, &value))
 		{
 			property->SetVector2(value);
@@ -178,9 +182,9 @@ bool ImGui::Property(Blueberry::SerializedProperty* property, const char* label)
 		}
 	}
 	break;
-	case Blueberry::BindingType::Vector3:
+	case BindingType::Vector3:
 	{
-		Blueberry::Vector3 value = property->GetVector3();
+		Vector3 value = property->GetVector3();
 		if (ImGui::DragVector3(label, &value))
 		{
 			property->SetVector3(value);
@@ -188,9 +192,9 @@ bool ImGui::Property(Blueberry::SerializedProperty* property, const char* label)
 		}
 	}
 	break;
-	case Blueberry::BindingType::Vector4:
+	case BindingType::Vector4:
 	{
-		Blueberry::Vector4 value = property->GetVector4();
+		Vector4 value = property->GetVector4();
 		if (ImGui::DragVector4(label, &value))
 		{
 			property->SetVector4(value);
@@ -198,19 +202,19 @@ bool ImGui::Property(Blueberry::SerializedProperty* property, const char* label)
 		}
 	}
 	break;
-	case Blueberry::BindingType::Quaternion:
+	case BindingType::Quaternion:
 	{
-		Blueberry::Quaternion value = property->GetQuaternion();
-		if (ImGui::DragVector4(label, &static_cast<Blueberry::Vector4>(value)))
+		Quaternion value = property->GetQuaternion();
+		if (ImGui::DragVector4(label, &static_cast<Vector4>(value)))
 		{
 			property->SetQuaternion(value);
 			result = true;
 		}
 	}
 	break;
-	case Blueberry::BindingType::Color:
+	case BindingType::Color:
 	{
-		Blueberry::Color value = property->GetColor();
+		Color value = property->GetColor();
 		if (ImGui::ColorEdit(label, &value))
 		{
 			property->SetColor(value);
@@ -218,9 +222,9 @@ bool ImGui::Property(Blueberry::SerializedProperty* property, const char* label)
 		}
 	}
 	break;
-	case Blueberry::BindingType::AABB:
+	case BindingType::AABB:
 	{
-		Blueberry::AABB value = property->GetAABB();
+		AABB value = property->GetAABB();
 		if (ImGui::AABBEdit(label, &value))
 		{
 			property->SetAABB(value);
@@ -228,9 +232,9 @@ bool ImGui::Property(Blueberry::SerializedProperty* property, const char* label)
 		}
 	}
 	break;
-	case Blueberry::BindingType::ObjectPtr:
+	case BindingType::ObjectPtr:
 	{
-		Blueberry::ObjectPtr<Blueberry::Object> value = property->GetObjectPtr();
+		ObjectPtr<Object> value = property->GetObjectPtr();
 		if (ImGui::ObjectEdit(label, &value, property->GetObjectPtrType()))
 		{
 			property->SetObjectPtr(value);
@@ -238,12 +242,12 @@ bool ImGui::Property(Blueberry::SerializedProperty* property, const char* label)
 		}
 	}
 	break;
-	case Blueberry::BindingType::Data:
+	case BindingType::Data:
 	{
 		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + s_LabelIndent);
 		ImGui::Text(label);
 		s_LabelIndent += 15;
-		Blueberry::SerializedProperty childProperty = *property;
+		SerializedProperty childProperty = *property;
 		size_t depth = childProperty.GetDepth();
 		childProperty.Next();
 		do
@@ -253,20 +257,20 @@ bool ImGui::Property(Blueberry::SerializedProperty* property, const char* label)
 		s_LabelIndent -= 15;
 	}
 	break;
-	case Blueberry::BindingType::FloatList:
-	case Blueberry::BindingType::StringList:
-	case Blueberry::BindingType::Vector2List:
-	case Blueberry::BindingType::Vector3List:
-	case Blueberry::BindingType::Vector4List:
-	case Blueberry::BindingType::ObjectPtrList:
-	case Blueberry::BindingType::DataList:
+	case BindingType::FloatList:
+	case BindingType::StringList:
+	case BindingType::Vector2List:
+	case BindingType::Vector3List:
+	case BindingType::Vector4List:
+	case BindingType::ObjectPtrList:
+	case BindingType::DataList:
 	{
 		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + s_LabelIndent);
 		ImGui::Text(label);
 		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + s_LabelIndent);
 		ImGui::BeginChild("##list", GetPropertyHeight(property), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
 		ImGui::BeginPaddedArea(ImVec2(10, 5), ImVec2(4, 1));
-		Blueberry::SerializedProperty listProperty = *property;
+		SerializedProperty listProperty = *property;
 		for (size_t i = 0; i < listProperty.GetListSize(); ++i)
 		{
 			ImGui::Property(&listProperty.GetListElement(i));
@@ -379,13 +383,23 @@ void ImGui::BeginPaddedArea(ImVec2 min, ImVec2 max)
 
 void ImGui::EndPaddedArea()
 {
-	ImGui::EndGroup();
-	ImGui::SetCursorPosY(ImGui::GetCursorPosY() + s_PaddingStack.back().Max.y);
-	ImGui::GetCurrentWindow()->ContentRegionRect.Max += ImVec2(s_PaddingStack.back().Max.x, 0);
+	ImGuiWindow* window = GetCurrentWindow();
+	const ImVec2 padding = s_PaddingStack.back().Max;
+	if (padding.y > 0.0f)
+	{
+		const float groupStartY = GImGui->GroupStack.back().BackupCursorPos.y;
+		if (window->DC.CurrLineSize.y > 0.0f)
+			NewLine();
+		if (window->DC.CursorMaxPos.y > groupStartY)
+			SetCursorPosY(GetCursorPosY() - GetStyle().ItemSpacing.y);
+		Dummy(ImVec2(0.0f, padding.y));
+	}
+	EndGroup();
+	window->ContentRegionRect.Max.x += padding.x;
 	s_PaddingStack.pop_back();
 }
 
-bool ImGui::DragVector2(const char* label, Blueberry::Vector2* v)
+bool ImGui::DragVector2(const char* label, Vector2* v)
 {
 	PROPERTY_LABEL()
 	PROPERTY_BEGIN_VALUE()
@@ -407,7 +421,7 @@ bool ImGui::DragVector2(const char* label, Blueberry::Vector2* v)
 	return result;
 }
 
-bool ImGui::DragVector3(const char* label, Blueberry::Vector3* v)
+bool ImGui::DragVector3(const char* label, Vector3* v)
 {
 	PROPERTY_LABEL()
 	PROPERTY_BEGIN_VALUE()
@@ -431,7 +445,7 @@ bool ImGui::DragVector3(const char* label, Blueberry::Vector3* v)
 	return result;
 }
 
-bool ImGui::DragVector4(const char* label, Blueberry::Vector4* v)
+bool ImGui::DragVector4(const char* label, Vector4* v)
 {
 	PROPERTY_LABEL()
 	PROPERTY_BEGIN_VALUE()
@@ -490,7 +504,7 @@ bool ImGui::DragVectorN(const char* label, ImGuiDataType dataType, int component
 	return result;
 }
 
-bool ImGui::InputEnum(const char* label, int* v, const Blueberry::List<Blueberry::String>* names)
+bool ImGui::InputEnum(const char* label, int* v, const List<String>* names)
 {
 	bool result = false;
 	if (ImGui::BeginCombo("##enum", names->at(*v).c_str()))
@@ -514,7 +528,7 @@ bool ImGui::InputEnum(const char* label, int* v, const Blueberry::List<Blueberry
 	return result;
 }
 
-bool ImGui::InputEnum(const char* label, int* v, const Blueberry::List<std::pair<Blueberry::String, int>>* nameValues)
+bool ImGui::InputEnum(const char* label, int* v, const List<std::pair<String, int>>* nameValues)
 {
 	int value = *v;
 	int size = static_cast<int>(nameValues->size());
@@ -552,7 +566,7 @@ bool ImGui::InputEnum(const char* label, int* v, const Blueberry::List<std::pair
 	return result;
 }
 
-bool ImGui::EnumEdit(const char* label, int* v, const Blueberry::List<Blueberry::String>* names)
+bool ImGui::EnumEdit(const char* label, int* v, const List<String>* names)
 {
 	if (names == nullptr || names->size() == 0)
 	{
@@ -572,7 +586,7 @@ bool ImGui::EnumEdit(const char* label, int* v, const Blueberry::List<Blueberry:
 	return result;
 }
 
-bool ImGui::EnumEdit(const char* label, int* v, const Blueberry::List<std::pair<Blueberry::String, int>>* nameValues)
+bool ImGui::EnumEdit(const char* label, int* v, const List<std::pair<String, int>>* nameValues)
 {
 	if (nameValues == nullptr || nameValues->size() == 0)
 	{
@@ -668,7 +682,7 @@ bool ImGui::FloatEdit(const char* label, float* v, float min, float max)
 	return result;
 }
 
-bool ImGui::ColorEdit(const char* label, Blueberry::Color* v)
+bool ImGui::ColorEdit(const char* label, Color* v)
 {
 	PROPERTY_LABEL()
 	PROPERTY_BEGIN_VALUE()
@@ -692,7 +706,7 @@ bool ImGui::ColorEdit(const char* label, Blueberry::Color* v)
 	return result;
 }
 
-bool ImGui::StringEdit(const char* label, Blueberry::String* v)
+bool ImGui::StringEdit(const char* label, String* v)
 {
 	PROPERTY_LABEL()
 	PROPERTY_BEGIN_VALUE()
@@ -711,7 +725,7 @@ bool ImGui::StringEdit(const char* label, Blueberry::String* v)
 	return result;
 }
 
-bool ImGui::AABBEdit(const char* label, Blueberry::AABB* v)
+bool ImGui::AABBEdit(const char* label, AABB* v)
 {
 	PROPERTY_LABEL()
 	PROPERTY_BEGIN_VALUE()
@@ -746,28 +760,28 @@ bool ImGui::AABBEdit(const char* label, Blueberry::AABB* v)
 	return result;
 }
 
-bool ImGui::ObjectEdit(const char* label, Blueberry::Object** v, const Blueberry::TypeId& type)
+bool ImGui::ObjectEdit(const char* label, Object** v, const TypeId& type)
 {
 	PROPERTY_LABEL()
 	PROPERTY_BEGIN_VALUE()
 
 	bool result = false;
-	Blueberry::Object* vObj = *v;
+	Object* vObj = *v;
 	ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetColorU32(ImGuiCol_FrameBg));
 	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImGui::GetColorU32(ImGuiCol_FrameBgHovered));
 	ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
 	if (ImGui::Button(vObj == nullptr ? "None" : vObj->GetName().c_str(), ImVec2(ImGui::CalcItemWidth(), 0)))
 	{
-		Blueberry::ObjectPicker::Open(v, type);
+		ObjectPicker::Open(v, type);
 	}
 	ImGui::PopStyleVar();
 	ImGui::PopStyleColor(2);
-	if (Blueberry::ObjectPicker::GetResult(v))
+	if (ObjectPicker::GetResult(v))
 	{
 		vObj = *v;
-		if (vObj != nullptr && vObj->GetState() == Blueberry::ObjectState::AwaitingLoading && Blueberry::ObjectDB::HasGuid(vObj))
+		if (vObj != nullptr && vObj->GetState() == ObjectState::AwaitingLoading && ObjectDB::HasGuid(vObj))
 		{
-			Blueberry::AssetDB::LoadAsset(Blueberry::ObjectDB::GetGuidFromObject(vObj));
+			AssetDB::LoadAsset(ObjectDB::GetGuidFromObject(vObj));
 		}
 		result = true;
 	}
@@ -776,9 +790,9 @@ bool ImGui::ObjectEdit(const char* label, Blueberry::Object** v, const Blueberry
 	{
 		if (ImGui::MenuItem("Show in project"))
 		{
-			Blueberry::ProjectBrowser::ShowObject(vObj);
+			ProjectBrowser::ShowObject(vObj);
 		}
-		if (!Blueberry::ObjectDB::HasGuid(vObj))
+		if (!ObjectDB::HasGuid(vObj))
 		{
 			ImGui::CloseCurrentPopup();
 		}
@@ -790,16 +804,16 @@ bool ImGui::ObjectEdit(const char* label, Blueberry::Object** v, const Blueberry
 		const ImGuiPayload* payload = ImGui::GetDragDropPayload();
 		if (payload != nullptr && payload->IsDataType("OBJECT_ID"))
 		{
-			size_t count = payload->DataSize / sizeof(Blueberry::ObjectId);
-			Blueberry::ObjectId* ids = static_cast<Blueberry::ObjectId*>(payload->Data);
+			size_t count = payload->DataSize / sizeof(ObjectId);
+			ObjectId* ids = static_cast<ObjectId*>(payload->Data);
 			for (size_t i = 0; i < count; ++i)
 			{
-				Blueberry::Object* object = Blueberry::ObjectDB::GetObject(ids[i]);
+				Object* object = ObjectDB::GetObject(ids[i]);
 				if (object != nullptr && object->IsClassType(type) && ImGui::AcceptDragDropPayload("OBJECT_ID"))
 				{
-					if (object->GetState() == Blueberry::ObjectState::AwaitingLoading && Blueberry::ObjectDB::HasGuid(object))
+					if (object->GetState() == ObjectState::AwaitingLoading && ObjectDB::HasGuid(object))
 					{
-						Blueberry::AssetDB::LoadAsset(Blueberry::ObjectDB::GetGuidFromObject(object));
+						AssetDB::LoadAsset(ObjectDB::GetGuidFromObject(object));
 					}
 
 					*v = object;
@@ -819,9 +833,9 @@ bool ImGui::ObjectEdit(const char* label, Blueberry::Object** v, const Blueberry
 	return result;
 }
 
-bool ImGui::ObjectEdit(const char* label, Blueberry::ObjectPtr<Blueberry::Object>* v, const Blueberry::TypeId& type)
+bool ImGui::ObjectEdit(const char* label, ObjectPtr<Object>* v, const TypeId& type)
 {
-	Blueberry::Object* object = v->Get();
+	Object* object = v->Get();
 	if (ObjectEdit(label, &object, type))
 	{
 		*v = object;
@@ -830,12 +844,12 @@ bool ImGui::ObjectEdit(const char* label, Blueberry::ObjectPtr<Blueberry::Object
 	return false;
 }
 
-bool ImGui::ObjectArrayEdit(const char* label, Blueberry::List<Blueberry::ObjectPtr<Blueberry::Object>>* v, const Blueberry::TypeId& type)
+bool ImGui::ObjectArrayEdit(const char* label, List<ObjectPtr<Object>>* v, const TypeId& type)
 {
 	ImGui::Text(label);
 	for (int i = 0; i < v->size(); ++i)
 	{
-		Blueberry::ObjectPtr<Blueberry::Object>* objectPtr = (v->data() + i);
+		ObjectPtr<Object>* objectPtr = (v->data() + i);
 		if (ObjectEdit("", objectPtr, type))
 		{
 			return true;
@@ -846,7 +860,7 @@ bool ImGui::ObjectArrayEdit(const char* label, Blueberry::List<Blueberry::Object
 
 struct InputTextCallback_UserData
 {
-	Blueberry::String* Str;
+	String* Str;
 	ImGuiInputTextCallback  ChainCallback;
 	void* ChainCallbackUserData;
 };
@@ -858,7 +872,7 @@ static int InputTextCallback(ImGuiInputTextCallbackData* data)
 	{
 		// Resize string callback
 		// If for some reason we refuse the new length (BufTextLen) and/or capacity (BufSize) we need to set them back to what we want.
-		Blueberry::String* str = user_data->Str;
+		String* str = user_data->Str;
 		IM_ASSERT(data->Buf == str->c_str());
 		str->resize(data->BufTextLen);
 		data->Buf = (char*)str->c_str();
@@ -872,7 +886,7 @@ static int InputTextCallback(ImGuiInputTextCallbackData* data)
 	return 0;
 }
 
-bool ImGui::InputText(const char* label, Blueberry::String* str, ImGuiInputTextFlags flags, ImGuiInputTextCallback callback, void* user_data)
+bool ImGui::InputText(const char* label, String* str, ImGuiInputTextFlags flags, ImGuiInputTextCallback callback, void* user_data)
 {
 	IM_ASSERT((flags & ImGuiInputTextFlags_CallbackResize) == 0);
 	flags |= ImGuiInputTextFlags_CallbackResize;
@@ -884,7 +898,7 @@ bool ImGui::InputText(const char* label, Blueberry::String* str, ImGuiInputTextF
 	return InputText(label, (char*)str->c_str(), str->capacity() + 1, flags, InputTextCallback, &cb_user_data);
 }
 
-bool ImGui::InputTextMultiline(const char* label, Blueberry::String* str, const ImVec2& size, ImGuiInputTextFlags flags, ImGuiInputTextCallback callback, void* user_data)
+bool ImGui::InputTextMultiline(const char* label, String* str, const ImVec2& size, ImGuiInputTextFlags flags, ImGuiInputTextCallback callback, void* user_data)
 {
 	IM_ASSERT((flags & ImGuiInputTextFlags_CallbackResize) == 0);
 	flags |= ImGuiInputTextFlags_CallbackResize;
@@ -896,7 +910,7 @@ bool ImGui::InputTextMultiline(const char* label, Blueberry::String* str, const 
 	return InputTextMultiline(label, (char*)str->c_str(), str->capacity() + 1, size, flags, InputTextCallback, &cb_user_data);
 }
 
-bool ImGui::InputTextWithHint(const char* label, const char* hint, Blueberry::String* str, ImGuiInputTextFlags flags, ImGuiInputTextCallback callback, void* user_data)
+bool ImGui::InputTextWithHint(const char* label, const char* hint, String* str, ImGuiInputTextFlags flags, ImGuiInputTextCallback callback, void* user_data)
 {
 	IM_ASSERT((flags & ImGuiInputTextFlags_CallbackResize) == 0);
 	flags |= ImGuiInputTextFlags_CallbackResize;
@@ -908,7 +922,7 @@ bool ImGui::InputTextWithHint(const char* label, const char* hint, Blueberry::St
 	return InputTextWithHint(label, hint, (char*)str->c_str(), str->capacity() + 1, flags, InputTextCallback, &cb_user_data);
 }
 
-bool ImGui::SearchInputText(const char* hint, Blueberry::String* text)
+bool ImGui::SearchInputText(const char* hint, String* text)
 {
 	// https://github.com/ocornut/imgui/issues/7510
 	ImGuiID id = ImGui::GetID("###search");
@@ -981,6 +995,91 @@ bool ImGui::CenteredButton(const char* label)
 	return ImGui::Button(label);
 }
 
+ImAtlasIcon ImGui::AllocateAtlasIcon(ImFontAtlas* atlas, int width, int height)
+{
+	ImFontAtlasCustomRect rect;
+	ImFontAtlasRectId rectId = atlas->AddCustomRect(width, height, &rect);
+	return { atlas, rectId };
+}
+
+ImAtlasIcon ImGui::LoadAtlasIcon(ImFontAtlas* atlas, const String& path)
+{
+	DirectX::ScratchImage image = {};
+	bool srgb;
+	TextureHelper::Load(image, path, ".png", srgb);
+	auto& metadata = image.GetMetadata();
+	return LoadAtlasIconFromMemory(atlas, image.GetPixels(), static_cast<int>(metadata.width), static_cast<int>(metadata.height));
+}
+
+ImAtlasIcon ImGui::LoadAtlasIconFromMemory(ImFontAtlas* atlas, const uint8_t* data, int width, int height)
+{
+	ImFontAtlasCustomRect rect;
+	ImFontAtlasRectId rectId = atlas->AddCustomRect(width, height, &rect);
+	ImTextureData* tex = atlas->TexData;
+	size_t rowSize = rect.w * sizeof(uint32_t);
+	for (int y = 0; y < rect.h; y++)
+	{
+		void* dst = tex->GetPixelsAt(rect.x, rect.y + y);
+		memcpy(dst, data, rowSize);
+		data += rowSize;
+	}
+	return { atlas, rectId };
+}
+
+void ImGui::UpdateAtlasIcon(const ImAtlasIcon& icon, const uint8_t* data)
+{
+	ImFontAtlasCustomRect rect;
+	if (icon.atlas->GetCustomRect(icon.rectId, &rect))
+	{
+		ImTextureData* tex = icon.atlas->TexData;
+		size_t rowSize = rect.w * sizeof(uint32_t);
+		for (int y = 0; y < rect.h; y++)
+		{
+			void* dst = tex->GetPixelsAt(rect.x, rect.y + y);
+			memcpy(dst, data, rowSize);
+			data += rowSize;
+		}
+		ImFontAtlasTextureBlockQueueUpload(icon.atlas, tex, rect.x, rect.y, rect.w, rect.h);
+	}
+}
+
+void ImGui::AddImageIcon(ImDrawList* drawList, const ImAtlasIcon& icon, const ImVec2& pMin, const ImVec2& pMax, ImU32 col)
+{
+	ImFontAtlasCustomRect rect;
+	if (icon.atlas && icon.atlas->GetCustomRect(icon.rectId, &rect))
+	{
+		drawList->AddImage(icon.atlas->TexID, pMin, pMax, rect.uv0, rect.uv1, col);
+	}
+}
+
+void ImGui::ImageIcon(const ImAtlasIcon& icon, const ImVec2& imageSize)
+{
+	ImFontAtlasCustomRect rect;
+	if (icon.atlas && icon.atlas->GetCustomRect(icon.rectId, &rect))
+	{
+		ImGui::Image(icon.atlas->TexID, imageSize, rect.uv0, rect.uv1);
+	}
+}
+
+void ImGui::ImageWithBgIcon(const ImAtlasIcon& icon, const ImVec2& imageSize, const ImVec4& bgColor, const ImVec4& tintColor)
+{
+	ImFontAtlasCustomRect rect;
+	if (icon.atlas && icon.atlas->GetCustomRect(icon.rectId, &rect))
+	{
+		ImGui::ImageWithBg(icon.atlas->TexID, imageSize, rect.uv0, rect.uv1, bgColor, tintColor);
+	}
+}
+
+bool ImGui::ImageButtonIcon(const char* strId, const ImAtlasIcon& icon, const ImVec2& imageSize, const ImVec4& bgCol, const ImVec4& tintCol)
+{
+	ImFontAtlasCustomRect rect;
+	if (icon.atlas && icon.atlas->GetCustomRect(icon.rectId, &rect))
+	{
+		return ImGui::ImageButton(strId, icon.atlas->TexID, imageSize, rect.uv0, rect.uv1, bgCol, tintCol);
+	}
+	return false;
+}
+
 void ImGui::ApplyEditorDarkTheme()
 {
 	ImGuiStyle* style = &ImGui::GetStyle();
@@ -1021,6 +1120,7 @@ void ImGui::ApplyEditorDarkTheme()
 	colors[ImGuiCol_ScrollbarGrabHovered] = hovered;
 	colors[ImGuiCol_ScrollbarGrabActive] = accent;
 	colors[ImGuiCol_CheckMark] = text;
+	colors[ImGuiCol_CheckboxSelectedBg] = field;
 	colors[ImGuiCol_SliderGrab] = text;
 	colors[ImGuiCol_SliderGrabActive] = accentHovered;
 	colors[ImGuiCol_Button] = withAlpha(background, 0.0f);
@@ -1061,7 +1161,7 @@ void ImGui::ApplyEditorDarkTheme()
 	colors[ImGuiCol_NavWindowingDimBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.586f);
 	colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.586f);
 
-	float scale = Blueberry::Screen::GetScale();
+	float scale = Screen::GetScale();
 
 	style->ChildRounding = 4.0f * scale;
 	style->FrameBorderSize = 1.0f;
@@ -1090,11 +1190,11 @@ void ImGui::ApplyEditorDarkTheme()
 void ImGui::LoadDefaultEditorFonts()
 {
 	ImFontConfig cfg = {};
-	cfg.FontBuilderFlags |= ImGuiFreeTypeBuilderFlags::ImGuiFreeTypeBuilderFlags_LightHinting;
+	cfg.FontLoaderFlags |= ImGuiFreeTypeLoaderFlags_LightHinting;
 	cfg.RasterizerMultiply = 1.2f;
 
 	ImGuiIO& io = ImGui::GetIO();
-	float fontSize = 14 * Blueberry::Screen::GetScale();
-	io.Fonts->FontBuilderIO = ImGuiFreeType::GetBuilderForFreeType();
+	float fontSize = 14 * Screen::GetScale();
+	io.Fonts->SetFontLoader(ImGuiFreeType::GetFontLoader());
 	io.FontDefault = io.Fonts->AddFontFromFileTTF("assets/fonts/inter/Inter.ttf", fontSize, &cfg, io.Fonts->GetGlyphRangesCyrillic());
 }
