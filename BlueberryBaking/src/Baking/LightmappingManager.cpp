@@ -155,7 +155,7 @@ namespace Blueberry
 		CUDABuffer positionBuffer = {};
 		CUDABuffer chartIndexBuffer = {};
 		CUDABuffer denoisedColorBuffer = {};
-		CUDABuffer probePositionBuffer = {};
+		CUDABuffer probePositionSpacingBuffer = {};
 		CUDABuffer probeColorBuffer = {};
 		LightmappingParams lightmappingParams = {};
 		DenoisingParams denoisingParams = {};
@@ -1356,15 +1356,15 @@ namespace Blueberry
 		state.chartIndexBuffer.upload(state.chartIndexMask.data(), state.chartIndexMask.size());
 	}
 
-	void InitializeProbes(LightmapperState& state, Scene* scene, const List<Vector3>& positions)
+	void InitializeProbes(LightmapperState& state, Scene* scene, const ProbeVolumeParams& probeVolumeParams)
 	{
 		state.lightmappingParams.probeVolumeSize = make_uint3(state.params.probeVolumeSize.x, state.params.probeVolumeSize.y, state.params.probeVolumeSize.z);
-		state.probePositionBuffer.resize_and_upload(positions.data(), positions.size());
-		state.probeColorBuffer.resize(positions.size() * 6 * sizeof(uint32_t));
+		state.probePositionSpacingBuffer.resize_and_upload(probeVolumeParams.positionsSpacings.data(), probeVolumeParams.positionsSpacings.size());
+		state.probeColorBuffer.resize(probeVolumeParams.positionsSpacings.size() * 6 * sizeof(uint32_t));
 
-		state.lightmappingParams.probePosition = reinterpret_cast<float3*>(state.probePositionBuffer.data);
+		state.lightmappingParams.probePositionSpacing = reinterpret_cast<float4*>(state.probePositionSpacingBuffer.data);
 		state.lightmappingParams.probeColor = reinterpret_cast<unsigned int*>(state.probeColorBuffer.data);
-		state.lightmappingParams.probeCount = static_cast<uint32_t>(positions.size());
+		state.lightmappingParams.probeCount = static_cast<uint32_t>(probeVolumeParams.positionsSpacings.size());
 	}
 
 	void Launch(LightmapperState& state)
@@ -1521,10 +1521,61 @@ namespace Blueberry
 		FixCharts(temp.data(), reinterpret_cast<Vector4*>(state.result.lightmapOutput.data()), state.result.lightmapOutputSize);
 	}
 
-	void PostprocessProbes(LightmapperState& state)
+	void PostprocessProbes(LightmapperState& state, const ProbeVolumeParams& probeVolumeParams)
 	{
 		state.result.probeOutput.resize(state.result.probeOutputSize * sizeof(uint32_t));
 		state.probeColorBuffer.download(state.result.probeOutput.data(), state.result.probeOutputSize * sizeof(uint32_t));
+
+		uint32_t probeCount = (state.result.probeOutputSize / 6);
+		List<Vector4> probePositionSpacings(probeCount);
+		state.probePositionSpacingBuffer.download(probePositionSpacings.data(), probeCount);
+
+		auto FixInvalidProbe = [&](uint32_t index)
+		{
+			const Vector3Int& gridPosition = probeVolumeParams.gridPositions[index];
+			for (int x = -1; x <= 1; ++x)
+			{
+				for (int y = -1; y <= 1; ++y)
+				{
+					for (int z = -1; z <= 1; ++z)
+					{
+						if (x == 0 && y == 0 && z == 0)
+						{
+							continue;
+						}
+
+						auto it = probeVolumeParams.gridProbePositionToIndex.find(gridPosition + Vector3Int(x, y, z));
+						if (it == probeVolumeParams.gridProbePositionToIndex.end())
+						{
+							continue;
+						}
+
+						uint32_t neighbor = static_cast<uint32_t>(it->second);
+						if (probePositionSpacings[neighbor].w == INVALID_PROBE)
+						{
+							continue;
+						}
+
+						for (size_t i = 0; i < 6; ++i)
+						{
+							size_t source = (i * probeCount + neighbor) * sizeof(uint32_t);
+							size_t destination = (i * probeCount + index) * sizeof(uint32_t);
+							std::memcpy(state.result.probeOutput.data() + destination, state.result.probeOutput.data() + source, sizeof(uint32_t));
+						}
+
+						return;
+					}
+				}
+			}
+		};
+
+		for (uint32_t i = 0; i < probeCount; ++i)
+		{
+			if (probePositionSpacings[i].w == INVALID_PROBE)
+			{
+				FixInvalidProbe(i);
+			}
+		}
 	}
 
 	void LightmappingManager::BakeLightmap(Scene* scene, const CalculationParams& params)
@@ -1559,14 +1610,14 @@ namespace Blueberry
 		worker.detach();
 	}
 
-	void LightmappingManager::BakeProbes(Scene* scene, const CalculationParams& params, const List<Vector3>& positions)
+	void LightmappingManager::BakeProbes(Scene* scene, const CalculationParams& params, const ProbeVolumeParams& probeVolumeParams)
 	{
 		if (s_LightmappingState != LightmappingState::None)
 		{
 			return;
 		}
 		CalculationResult result = {};
-		result.probeOutputSize = positions.size() * 6;
+		result.probeOutputSize = probeVolumeParams.positionsSpacings.size() * 6;
 		result.hasProbes = true;
 		s_State.params = params;
 		s_State.result = result;
@@ -1575,15 +1626,15 @@ namespace Blueberry
 		CreateTextures(s_State, scene);
 
 		s_LightmappingState = LightmappingState::Calculating;
-		std::thread worker([scene, positions]()
+		std::thread worker([scene, probeVolumeParams]()
 		{
 			BB_INITIALIZE_ALLOCATOR_THREAD();
 			CreateAccelerationStructures(s_State, scene);
 			CreateSBT(s_State);
 			InitializeLights(s_State, scene);
-			InitializeProbes(s_State, scene, positions);
+			InitializeProbes(s_State, scene, probeVolumeParams);
 			Launch(s_State);
-			PostprocessProbes(s_State);
+			PostprocessProbes(s_State, probeVolumeParams);
 			BB_SHUTDOWN_ALLOCATOR_THREAD();
 			s_LightmappingState = LightmappingState::Waiting;
 		});

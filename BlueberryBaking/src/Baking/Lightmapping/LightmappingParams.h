@@ -11,6 +11,7 @@ namespace Blueberry
 	#define BOUNCE_COUNT 4
 	#define MATERIAL_COLOR_SIZE 256
 	#define SKY_COLOR_SIZE 512
+	#define INVALID_PROBE -1
 
 	struct __align__(16) DirectionalLight
 	{
@@ -48,7 +49,7 @@ namespace Blueberry
 		uchar4* skyColor;
 		BVH bvh;
 
-		float3* probePosition;
+		float4* probePositionSpacing;
 		unsigned int* probeColor; // R11G10B11
 		unsigned int probeCount;
 		unsigned int* completeProbeCounter;

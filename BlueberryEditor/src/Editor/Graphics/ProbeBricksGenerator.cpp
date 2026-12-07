@@ -23,9 +23,9 @@ namespace Blueberry
 		Vector3 brickSize = Vector3(size.x / probeVolumeSize.x, size.y / probeVolumeSize.y, size.z / probeVolumeSize.z);
 
 		List<ProbeVolumeBrickData> bricks;
-		Dictionary<Vector3Int, uint64_t> positionToIndex;
-		List<Vector3> positions;
+		ProbeVolumeParams probeVolumeParams = {};
 
+		float spacing = probeVolume->GetSpacing() / 4;
 		for (int z = 0; z < probeVolumeSize.z; ++z)
 		{
 			for (int y = 0; y < probeVolumeSize.y; ++y)
@@ -41,19 +41,20 @@ namespace Blueberry
 						uint32_t yi = (i / 4) % 4;
 						uint32_t zi = i / 16;
 
-						Vector3Int intProbePosition = Vector3Int(3 * x + xi, 3 * y + yi, 3 * z + zi);	// TODO change for max sparse level
-						auto it = positionToIndex.find(intProbePosition);
-						if (it != positionToIndex.end())
+						Vector3Int gridProbePosition = Vector3Int(3 * x + xi, 3 * y + yi, 3 * z + zi);	// TODO change for max sparse level
+						auto it = probeVolumeParams.gridProbePositionToIndex.find(gridProbePosition);
+						if (it != probeVolumeParams.gridProbePositionToIndex.end())
 						{
 							brick.SetColorOffset(i, it->second);
 						}
 						else
 						{
-							size_t index = positions.size();
-							Vector3 probePosition = Vector3(brickMinPosition.x + (brickMaxPosition.x - brickMinPosition.x) * (xi / 3.0f), brickMinPosition.y + (brickMaxPosition.y - brickMinPosition.y) * (yi / 3.0f), brickMinPosition.z + (brickMaxPosition.z - brickMinPosition.z) * (zi / 3.0f));
+							size_t index = probeVolumeParams.positionsSpacings.size();
+							Vector4 probePositionSpacing = Vector4(brickMinPosition.x + (brickMaxPosition.x - brickMinPosition.x) * (xi / 3.0f), brickMinPosition.y + (brickMaxPosition.y - brickMinPosition.y) * (yi / 3.0f), brickMinPosition.z + (brickMaxPosition.z - brickMinPosition.z) * (zi / 3.0f), spacing);
 							brick.SetColorOffset(i, index);
-							positionToIndex.insert_or_assign(intProbePosition, index);
-							positions.push_back(probePosition);
+							probeVolumeParams.positionsSpacings.push_back(probePositionSpacing);
+							probeVolumeParams.gridPositions.push_back(gridProbePosition);
+							probeVolumeParams.gridProbePositionToIndex.insert_or_assign(gridProbePosition, index);
 						}
 					}
 					bricks.push_back(std::move(brick));
@@ -66,7 +67,7 @@ namespace Blueberry
 		params.tileSize = 256;
 		params.samplePerTexel = 10000;
 
-		LightmappingManager::BakeProbes(EditorSceneManager::GetScene(), params, positions);
+		LightmappingManager::BakeProbes(EditorSceneManager::GetScene(), params, probeVolumeParams);
 		while (LightmappingManager::GetLightmappingState() != LightmappingState::Waiting)
 		{
 		}

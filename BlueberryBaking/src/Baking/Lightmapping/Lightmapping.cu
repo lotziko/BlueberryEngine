@@ -32,44 +32,43 @@ namespace Blueberry
 
 	#define DISTANCE_THRESHOLD 5e-5f
 	#define DOT_THRESHOLD 1e-2f
-	#define SAMPLE_COUNT (3*3*3 - 1)
+	#define SAMPLE_COUNT 32
 
-	#define k0 0
-	#define k1 1
-	#define k2 0.70710678118654752440084436210485f
-	#define k3 0.57735026918962576450914878050196f
-
-	__constant__ float3 rayDirections[SAMPLE_COUNT] =
+	// DDGI Fibonacci
+	__constant__ float3 rayDirections[32] =
 	{
-		{-k3, +k3, -k3}, // -1  1 -1
-		{k0, +k2, -k2}, //  0  1 -1
-		{+k3, +k3, -k3}, //  1  1 -1
-		{-k2, +k2,  k0}, // -1  1  0
-		{k0, +k1,  k0}, //  0  1  0
-		{+k2, +k2,  k0}, //  1  1  0
-		{-k3, +k3, +k3}, // -1  1  1
-		{k0, +k2, +k2}, //  0  1  1
-		{+k3, +k3, +k3}, //  1  1  1
-
-		{-k2,  k0, -k2}, // -1  0 -1
-		{k0,  k0, -k1}, //  0  0 -1
-		{+k2,  k0, -k2}, //  1  0 -1
-		{-k1,  k0,  k0}, // -1  0  0
-		// k0, k0, k0 - skip center position (which would be a zero-length ray)
-		{+k1,  k0,  k0}, //  1  0  0
-		{-k2,  k0, +k2}, // -1  0  1
-		{k0,  k0, +k1}, //  0  0  1
-		{+k2,  k0, +k2}, //  1  0  1
-
-		{-k3, -k3, -k3}, // -1 -1 -1
-		{k0, -k2, -k2}, //  0 -1 -1
-		{+k3, -k3, -k3}, //  1 -1 -1
-		{-k2, -k2,  k0}, // -1 -1  0
-		{k0, -k1,  k0}, //  0 -1  0
-		{+k2, -k2,  k0}, //  1 -1  0
-		{-k3, -k3, +k3}, // -1 -1  1
-		{k0, -k2, +k2}, //  0 -1  1
-		{+k3, -k3, +k3}, //  1 -1  1;
+		{  0.2480f,  0.0000f,  0.9688f },
+		{ -0.3117f, -0.2856f,  0.9062f },
+		{  0.0469f,  0.5347f,  0.8438f },
+		{  0.3798f, -0.4954f,  0.7812f },
+		{ -0.6846f,  0.1211f,  0.7188f },
+		{  0.6367f,  0.4050f,  0.6562f },
+		{ -0.2089f, -0.7771f,  0.5938f },
+		{ -0.3905f,  0.7519f,  0.5312f },
+		{  0.8297f, -0.3030f,  0.4688f },
+		{ -0.8446f, -0.3487f,  0.4062f },
+		{  0.3980f,  0.8505f,  0.3438f },
+		{  0.2872f, -0.9156f,  0.2812f },
+		{ -0.8443f,  0.4893f,  0.2188f },
+		{  0.9647f,  0.2121f,  0.1562f },
+		{ -0.5726f, -0.8145f,  0.0938f },
+		{ -0.1284f,  0.9912f,  0.0312f },
+		{  0.7643f, -0.6441f, -0.0312f },
+		{ -0.9947f, -0.0411f, -0.0938f },
+		{  0.7001f,  0.6967f, -0.1562f },
+		{ -0.0451f, -0.9747f, -0.2188f },
+		{ -0.6148f,  0.7368f, -0.2812f },
+		{  0.9307f, -0.1252f, -0.3438f },
+		{ -0.7501f, -0.5219f, -0.4062f },
+		{  0.1939f,  0.8618f, -0.4688f },
+		{  0.4212f, -0.7351f, -0.5312f },
+		{ -0.7666f,  0.2446f, -0.5938f },
+		{  0.6850f,  0.3165f, -0.6562f },
+		{ -0.2684f, -0.6414f, -0.7188f },
+		{ -0.2113f,  0.5874f, -0.7812f },
+		{  0.4751f, -0.2497f, -0.8438f },
+		{ -0.4088f, -0.1078f, -0.9062f },
+		{  0.1341f,  0.2086f, -0.9688f }
 	};
 
 	//// Based on https://ndotl.wordpress.com/2018/08/29/baking-artifact-free-lightmaps/
@@ -149,76 +148,80 @@ namespace Blueberry
 		}
 	}
 
-	static __forceinline__ __device__ bool traceBackface(float3& positionWS, unsigned int& seed)
+	enum BackfaceResult
 	{
-		constexpr float probeSpacing = 0.25f;
-		constexpr float maxRayDistance = probeSpacing;
-		constexpr float backfaceThreshold = 0.25f;
-		constexpr float maxOffsetDistance = probeSpacing * 0.45f;
-		constexpr float geometryBias = probeSpacing * 0.05f;
-		constexpr float rayEpsilon = 0;
+		Valid,
+		Reposition,
+		Invalid
+	};
 
-		float3 closestBackfaceDirection = {};
-		float closestBackfaceDistance = maxRayDistance;
-		int backfaceCount = 0;
+	static __forceinline__ __device__ BackfaceResult traceBackface(float3& positionWS, float spacing, unsigned int& seed)
+	{
+		float minRayDistance = 0.001f;
+		float maxRayDistance = spacing * 1.5f;
 
-		for (int i = 0; i < SAMPLE_COUNT; ++i)
+		float3 position = positionWS;
+		int closestBackfaceIndex = -1;
+		float closestBackfaceDistance = 1e27f;
+		bool hitAnyBackface = false;
+		bool repositioned = false;
+		for (int i = 0; i < 10; ++i)
 		{
-			float3 rayDirection = rayDirections[i];
-
-			unsigned int hitDistanceBits = 0;
-			unsigned int backface = 0;
-			unsigned int c0 = 0;
-			unsigned int c1 = 0;
-			unsigned int c2 = 0;
-			optixTrace(
-				params.handle,
-				positionWS,
-				rayDirection,
-				rayEpsilon,								// Min intersection distance; avoid self-hits
-				maxRayDistance,							// Probe spacing bounds useful relocation search
-				0.0f,
-				OptixVisibilityMask(255),
-				OPTIX_RAY_FLAG_TERMINATE_ON_FIRST_HIT,
-				0,											// SBT offset
-				3,											// SBT stride
-				0,											// missSBTIndex
-				hitDistanceBits, backface, c0, c1, c2);
-
-			if (!backface)
+			int backfaceCount = 0;
+			for (int j = 0; j < SAMPLE_COUNT; ++j)
 			{
-				continue;
+				float3 rayDirection = rayDirections[j];
+				unsigned int hitDistanceBits = 0;
+				unsigned int backface = 0;
+				unsigned int c0 = 0;
+				unsigned int c1 = 0;
+				unsigned int c2 = 0;
+				optixTrace(
+					params.handle,
+					position,
+					rayDirection,
+					minRayDistance,
+					maxRayDistance,
+					0.0f,
+					OptixVisibilityMask(255),
+					OPTIX_RAY_FLAG_NONE, // OPTIX_RAY_FLAG_TERMINATE_ON_FIRST_HIT hits wrong frontface/backface which is ok for shadow rays but not if checking backface
+					0,											// SBT offset
+					3,											// SBT stride
+					0,											// missSBTIndex
+					hitDistanceBits, backface, c0, c1, c2);
+
+				float hitDistance = __uint_as_float(hitDistanceBits);
+
+				if (backface)
+				{
+					if (hitDistance < closestBackfaceDistance)
+					{
+						closestBackfaceIndex = j;
+						closestBackfaceDistance = hitDistance;
+					}
+					++backfaceCount;
+					hitAnyBackface = true;
+				}
 			}
 
-			float hitDistance = __uint_as_float(hitDistanceBits);
-			if (!isfinite(hitDistance) || hitDistance < rayEpsilon || hitDistance >= maxRayDistance)
+			if (backfaceCount > 2)
 			{
-				continue;
-			}
-
-			++backfaceCount;
-			if (hitDistance < closestBackfaceDistance)
-			{
-				closestBackfaceDistance = hitDistance;
-				closestBackfaceDirection = rayDirection;
+				position += rayDirections[closestBackfaceIndex] * closestBackfaceDistance * 1.1f;
+				repositioned = true;
 			}
 		}
-
-		if (backfaceCount == 0 || static_cast<float>(backfaceCount) / SAMPLE_COUNT <= backfaceThreshold)
+		if (repositioned)
 		{
-			return false;
+			if (length(positionWS - position) > spacing * 2.0f)
+			{
+				repositioned = false;
+			}
+			else
+			{
+				positionWS = position;
+			}
 		}
-
-		float3 offset = closestBackfaceDirection * (closestBackfaceDistance + geometryBias);
-		if (dot(offset, offset) >= maxOffsetDistance * maxOffsetDistance)
-		{
-			// Keep the probe in its grid cell; an unrelocatable probe can be
-			// handled separately by probe classification or dilation.
-			return false;
-		}
-
-		positionWS += offset;
-		return true;
+		return hitAnyBackface ? (repositioned ? BackfaceResult::Reposition : BackfaceResult::Invalid) : BackfaceResult::Valid;
 	}
 
 	static __forceinline__ __device__ bool traceOcclusion(SampleData& data, unsigned int& seed)
@@ -629,11 +632,18 @@ namespace Blueberry
 			unsigned int seed = tea<4>(probeIndex, params.accumulationFrameIndex);
 			int validSampleCount = 0;
 
-			float3 position = params.probePosition[probeIndex];
+			float4 positionSpacing = params.probePositionSpacing[probeIndex];
+			float3 position = make_float3(positionSpacing.x, positionSpacing.y, positionSpacing.z);
+			float spacing = positionSpacing.w;
 			float3 direction = {};
 			float3 colorResult[6] = {};
 
-			traceBackface(position, seed);
+			BackfaceResult backfaceResult = traceBackface(position, spacing, seed);
+			if (backfaceResult == BackfaceResult::Invalid)
+			{
+				params.probePositionSpacing[probeIndex].w = INVALID_PROBE;
+				continue;
+			}
 
 			for (int i = 0; i < params.samplePerTexel; ++i)
 			{
@@ -667,6 +677,7 @@ namespace Blueberry
 	extern "C" __global__ void __miss__occlusion()
 	{
 		optixSetPayload_0(__float_as_uint(MAX_OCCLUSION_RADIUS));
+		optixSetPayload_1(0);
 	}
 
 	extern "C" __global__ void __miss__radiance()

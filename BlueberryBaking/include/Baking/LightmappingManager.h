@@ -19,6 +19,13 @@ namespace Blueberry
 		bool denoise;
 	};
 
+	struct ProbeVolumeParams
+	{
+		List<Vector4> positionsSpacings;
+		List<Vector3Int> gridPositions;
+		Dictionary<Vector3Int, uint64_t> gridProbePositionToIndex;
+	};
+
 	struct CalculationResult
 	{
 		bool hasLightmap;
@@ -43,7 +50,7 @@ namespace Blueberry
 	{
 	public:
 		static void BakeLightmap(Scene* scene, const CalculationParams& params);
-		static void BakeProbes(Scene* scene, const CalculationParams& params, const List<Vector3>& positions);
+		static void BakeProbes(Scene* scene, const CalculationParams& params, const ProbeVolumeParams& probeVolumeParams);
 		static void Shutdown();
 
 		static float GetProgress();
