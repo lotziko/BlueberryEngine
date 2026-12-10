@@ -15,6 +15,8 @@ namespace Blueberry
 	class Entity;
 	class Component;
 	class CullableInterface;
+	class FrameEndUpdateInterface;
+	class Renderer;
 	class LightingSettings;
 	
 	class BB_API Scene
@@ -47,9 +49,6 @@ namespace Blueberry
 
 		Octree& GetRendererTree();
 
-		void MarkCullableDirty(ObjectId id, CullableInterface* object);
-		bool FlushDirtyCullables();
-
 		LightingSettings* GetLightingSettings() const;
 		void SetLightingSettings(LightingSettings* lightingSettings);
 
@@ -72,8 +71,7 @@ namespace Blueberry
 		// Stores only components with iterators
 		ComponentManager m_ComponentManager;
 		Octree m_RendererTree = Octree(Vector3::Zero, 10.0f, 1.0f, 1.0f);
-		Dictionary<ObjectId, CullableInterface*> m_DirtyCullables;
-		size_t m_CullingFrame = 0;
+		Dictionary<ObjectId, FrameEndUpdateInterface*> m_DirtyFrameEndUpdates;
 		LightingSettings* m_LightingSettings = nullptr;
 		uint32_t m_Index = 0;
 

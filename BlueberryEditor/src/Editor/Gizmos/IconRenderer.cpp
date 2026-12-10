@@ -81,6 +81,12 @@ namespace Blueberry
 
 		for (auto& info : s_IconsCache)
 		{
+			if (!info.component.IsValid())
+			{
+				ClearCache();
+				return;
+			}
+
 			if (info.component->GetEntity()->IsActiveInHierarchy())
 			{
 				Vector3 position = info.transform->GetPosition();

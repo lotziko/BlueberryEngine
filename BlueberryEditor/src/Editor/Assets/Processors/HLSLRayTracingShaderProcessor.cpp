@@ -8,6 +8,7 @@
 #include "Blueberry\Tools\FileHelper.h"
 
 #include <filesystem>
+#include <fstream>
 
 namespace Blueberry
 {
@@ -19,7 +20,7 @@ namespace Blueberry
 			if (HLSLRayTracingShaderParser::Parse(path, m_RayTracingShaderData, compilationData))
 			{
 				HLSLShaderCompilerDXC compiler(compilationData.shaderCode);
-				if (compiler.Compile(compilationData.rayGenerationEntryPoint, compilationData.anyHitEntryPoints, compilationData.closestHitEntryPoints, compilationData.missEntryPoints, m_Shader))
+				if (compiler.Compile(compilationData.rayGenerationEntryPoint, compilationData.anyHitEntryPoints, compilationData.closestHitEntryPoints, compilationData.missEntryPoints, m_Shader, m_Dependencies))
 				{
 					return true;
 				}
@@ -33,6 +34,17 @@ namespace Blueberry
 		std::filesystem::path path = folderPath;
 		path.append("0");
 		FileHelper::Save(m_Shader, StringHelper::ToString(path));
+
+		std::filesystem::path dependenciesPath = folderPath;
+		dependenciesPath.append("dependencies");
+
+		std::ofstream output;
+		output.open(dependenciesPath, std::ofstream::binary);
+		for (auto& dependency : m_Dependencies)
+		{
+			output << dependency << "\n";
+		}
+		output.close();
 	}
 
 	bool HLSLRayTracingShaderProcessor::Load(const String& folderPath)

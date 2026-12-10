@@ -17,7 +17,7 @@ namespace Blueberry
 	OBJECT_DEFINITION(RayTracingShader, Object)
 	{
 		DEFINE_BASE_FIELDS(RayTracingShader, Object)
-		DEFINE_FIELD(RayTracingShader, m_Data, BindingType::Data, FieldOptions().SetObjectType(&RayTracingShaderData::Type))
+		DEFINE_FIELD(RayTracingShader, m_Data, BindingType::Data, FieldOptions().SetObjectType(&RayTracingShaderData::Type).SetVisibility(VisibilityType::Hidden))
 	}
 
 	uint32_t RayTracingShaderData::GetPayloadSize() const

@@ -280,6 +280,10 @@ namespace Blueberry
 	{
 		Clear();
 
+		for (uint32_t i = 0; i < BINDED_TARGET_COUNT; ++i)
+		{
+			m_BindedRenderTargets[i] = nullptr;
+		}
 		ID3D11RenderTargetView* renderTargets[BINDED_TARGET_COUNT] = {};
 		if (renderTexturesCount > 0)
 		{
@@ -296,10 +300,6 @@ namespace Blueberry
 				}
 				m_BindedRenderTargets[i] = dxRenderTarget;
 			}
-		}
-		else
-		{
-			m_BindedRenderTargets[0] = nullptr;
 		}
 		ID3D11DepthStencilView* depthStencil = nullptr;
 		if (depthStencilTexture != nullptr)

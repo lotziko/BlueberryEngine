@@ -10,6 +10,9 @@ namespace Blueberry
 		static bool GetScreenReflections();
 		static void SetScreenReflections(bool enabled);
 
+		static bool GetMotionVectors();
+		static void SetMotionVectors(bool enabled);
+
 		static float GetDebugValue0();
 		static void SetDebugValue0(float value);
 
@@ -18,6 +21,7 @@ namespace Blueberry
 
 	private:
 		static bool s_ScreenReflections;
+		static bool s_MotionVectors;
 		static float s_DebugValue0;
 		static float s_DebugValue1;
 	};

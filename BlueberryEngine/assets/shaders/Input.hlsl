@@ -14,6 +14,7 @@ StructuredBuffer<float4x4> _SkinningData;
 struct PerDrawData
 {
 	float4x4 modelMatrix;
+	float4x4 previousModelMatrix;
 	float4x4 normalMatrix;
 	float4 lightmapChartOffset;
 };
@@ -35,6 +36,7 @@ cbuffer PerCameraData
 	float4x4 _InverseViewMatrix[MAX_VIEW_COUNT];
 	float4x4 _InverseProjectionMatrix[MAX_VIEW_COUNT];
 	float4x4 _InverseViewProjectionMatrix[MAX_VIEW_COUNT];
+	float4x4 _PreviousViewProjectionMatrix[MAX_VIEW_COUNT];
 	float4 _CameraPositionWS;
 	float4 _CameraForwardDirectionWS;
 	float4 _CameraNearFarClipPlane;

@@ -1,6 +1,7 @@
 #include "GfxTopLevelAccelerationStructureDX12.h"
 
 #include "Blueberry\Graphics\Material.h"
+#include "Blueberry\Graphics\DefaultMaterials.h"
 
 #include "..\Windows\WindowsHelper.h"
 #include "GfxDeviceDX12.h"
@@ -34,15 +35,17 @@ namespace Blueberry
 		for (size_t i = 0; i < materials.size(); ++i)
 		{
 			Material* material = materials[i].Get();
-			if (material != nullptr)
+			if (material == nullptr)
 			{
-				GfxRayTracingInstanceDataDX12 instanceData = {};
-				instanceData.bottomLevelAccelerationStructure = dxAccelerationStructure;
-				instanceData.geometryData = dxAccelerationStructure->m_GeometryData;
-				instanceData.material = material;
-				m_InstanceDatas.push_back(std::move(instanceData));
-				++materialCount;
+				material = DefaultMaterials::GetError();
 			}
+			GfxRayTracingInstanceDataDX12 instanceData = {};
+			instanceData.bottomLevelAccelerationStructure = dxAccelerationStructure;
+			instanceData.geometryData = dxAccelerationStructure->m_GeometryData;
+			instanceData.indexOffset = dxAccelerationStructure->m_SubmeshOffsets[i];
+			instanceData.material = material;
+			m_InstanceDatas.push_back(std::move(instanceData));
+			++materialCount;
 		}
 		
 		D3D12_RAYTRACING_INSTANCE_DESC instanceDesc = {};

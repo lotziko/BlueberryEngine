@@ -39,6 +39,7 @@ namespace Blueberry
 	struct DrawingOperation
 	{
 		Matrix matrix;
+		Matrix previousMatrix;
 		Matrix normalMatrix;
 		Mesh* mesh;
 		ObjectId meshId;
@@ -48,6 +49,7 @@ namespace Blueberry
 		float distance;
 		uint32_t lightmapChartOffset;
 		GfxBuffer* vertexBufferOverride;
+		VertexLayout* vertexLayoutOverride;
 		bool isCounterClockwise;
 		bool isBatched;
 	};
@@ -72,12 +74,15 @@ namespace Blueberry
 	static Object* s_CurrentCuller = nullptr;
 	static uint32_t s_CurrentCullerIndex = 0;
 	static GIType s_CurrentGIType = GIType::None;
+	static bool s_CurrentSkinning = false;
 	static List<PerDrawData> s_PerDrawData = {};
 	static uint32_t s_Indices[INSTANCE_BUFFER_SIZE];
 
 	static size_t s_LightmapId = TO_HASH("LIGHTMAP");
 	static size_t s_ProbesId = TO_HASH("PROBES");
+	static size_t s_SkinningId = TO_HASH("SKINNING");
 	static size_t s_ShadowPassId = TO_HASH("Shadow");
+	static size_t s_MotionVectorsPassId = TO_HASH("MotionVectors");
 
 	bool CompareOperationsDefault(const DrawingOperation& o1, const DrawingOperation& o2)
 	{
@@ -109,6 +114,7 @@ namespace Blueberry
 			auto& operation = s_DrawingOperations[i];
 			PerDrawData perDrawData = {};
 			perDrawData.modelMatrix = GfxDevice::GetGPUMatrix(operation.matrix);
+			perDrawData.previousModelMatrix = GfxDevice::GetGPUMatrix(operation.previousMatrix);
 			perDrawData.normalMatrix = GfxDevice::GetGPUMatrix(operation.normalMatrix);
 			perDrawData.lightmapChartOffset = Vector4(static_cast<float>(operation.lightmapChartOffset), 0.0f, 0.0f, 0.0f);
 			s_PerDrawData.push_back(std::move(perDrawData));
@@ -119,6 +125,8 @@ namespace Blueberry
 	{
 		bool isAll = objectsFilter == ObjectsFilter::All;
 		bool isStatic = objectsFilter == ObjectsFilter::Static;
+		bool isShadowPass = passId == s_ShadowPassId;
+		bool isMotionVectorPass = passId == s_MotionVectorsPassId;
 
 		// TODO store data of frame instead of s_LastCullerInfo
 		if (s_LastCullerInfo.cullerObject == cullerObject && s_LastCullerInfo.index == index && s_LastCullerInfo.sortingMode == sortingMode && s_LastCullerInfo.objectsFilter == objectsFilter)
@@ -153,9 +161,16 @@ namespace Blueberry
 		for (auto it = begin; it < end; ++it)
 		{
 			Renderer* renderer = static_cast<Renderer*>(ObjectDB::GetObject(*it));
-			if (passId == s_ShadowPassId)
+			if (isShadowPass)
 			{
 				if (!renderer->IsCastingShadows())
+				{
+					continue;
+				}
+			}
+			if (isMotionVectorPass)
+			{
+				if (!renderer->HasMotionVectors() || !renderer->HasMovement())
 				{
 					continue;
 				}
@@ -180,39 +195,18 @@ namespace Blueberry
 				uint32_t subMeshCount = mesh->GetSubMeshCount();
 				Vector3 scale = transform->GetScale();
 				bool isCounterClockwise = (scale.x * scale.y * scale.z) < 0.0f;
-				if (subMeshCount > 1)
+				for (uint32_t i = 0; i < subMeshCount; ++i)
 				{
-					for (uint32_t i = 0; i < subMeshCount; ++i)
-					{
-						Material* material = GfxDrawingOperation::GetValidMaterial(meshRenderer->GetMaterial(i));
-						if (material != nullptr)
-						{
-							DrawingOperation operation = {};
-							operation.matrix = matrix;
-							operation.normalMatrix = normalMatrix;
-							operation.mesh = mesh;
-							operation.meshId = mesh->GetObjectId();
-							operation.submeshIndex = static_cast<uint8_t>(i);
-							operation.material = material;
-							operation.materialId = material->GetObjectId();
-							operation.distance = distance;
-							operation.lightmapChartOffset = lightmapChartOffset;
-							operation.isCounterClockwise = isCounterClockwise;
-							s_DrawingOperations.push_back(std::move(operation));
-						}
-					}
-				}
-				else
-				{
-					Material* material = GfxDrawingOperation::GetValidMaterial(meshRenderer->GetMaterial());
+					Material* material = GfxDrawingOperation::GetValidMaterial(meshRenderer->GetMaterial(i));
 					if (material != nullptr)
 					{
 						DrawingOperation operation = {};
 						operation.matrix = matrix;
+						operation.previousMatrix = isMotionVectorPass ? renderer->GetPreviousLocalToWorldMatrix() : matrix;
 						operation.normalMatrix = normalMatrix;
 						operation.mesh = mesh;
 						operation.meshId = mesh->GetObjectId();
-						operation.submeshIndex = 255;
+						operation.submeshIndex = subMeshCount > 1 ? static_cast<uint8_t>(i) : 255;
 						operation.material = material;
 						operation.materialId = material->GetObjectId();
 						operation.distance = distance;
@@ -243,50 +237,26 @@ namespace Blueberry
 				Matrix normalMatrix = skinnedMeshRenderer->GetWorldToLocalMatrix();
 				float distance = Vector3::Transform(skinnedMeshRenderer->GetBounds().Center, cullerViewMatrix).z;
 				uint32_t subMeshCount = mesh->GetSubMeshCount();
-				GfxBuffer* vertexBuffer = Skinning::GetVertexBuffer(skinnedMeshRenderer);
+				auto& skinningData = Skinning::GetSkinningData(skinnedMeshRenderer);
 				Vector3 scale = transform->GetScale();
 				bool isCounterClockwise = (scale.x * scale.y * scale.z) < 0.0f;
-				if (vertexBuffer == nullptr)
+				for (uint32_t i = 0; i < subMeshCount; ++i)
 				{
-					vertexBuffer = mesh->GetVertexBuffer();
-				}
-				if (subMeshCount > 1)
-				{
-					for (uint32_t i = 0; i < subMeshCount; ++i)
-					{
-						Material* material = GfxDrawingOperation::GetValidMaterial(skinnedMeshRenderer->GetMaterial(i));
-						if (material != nullptr)
-						{
-							DrawingOperation operation = {};
-							operation.matrix = matrix;
-							operation.normalMatrix = normalMatrix;
-							operation.mesh = mesh;
-							operation.meshId = mesh->GetObjectId();
-							operation.submeshIndex = static_cast<uint8_t>(i);
-							operation.material = material;
-							operation.materialId = material->GetObjectId();
-							operation.distance = distance;
-							operation.vertexBufferOverride = vertexBuffer;
-							operation.isCounterClockwise = isCounterClockwise;
-							s_DrawingOperations.push_back(std::move(operation));
-						}
-					}
-				}
-				else
-				{
-					Material* material = GfxDrawingOperation::GetValidMaterial(skinnedMeshRenderer->GetMaterial());
+					Material* material = GfxDrawingOperation::GetValidMaterial(skinnedMeshRenderer->GetMaterial(i));
 					if (material != nullptr)
 					{
 						DrawingOperation operation = {};
 						operation.matrix = matrix;
+						operation.previousMatrix = isMotionVectorPass ? renderer->GetPreviousLocalToWorldMatrix() : matrix;
 						operation.normalMatrix = normalMatrix;
 						operation.mesh = mesh;
 						operation.meshId = mesh->GetObjectId();
-						operation.submeshIndex = 255;
+						operation.submeshIndex = subMeshCount > 1 ? static_cast<uint8_t>(i) : 255;
 						operation.material = material;
 						operation.materialId = material->GetObjectId();
 						operation.distance = distance;
-						operation.vertexBufferOverride = vertexBuffer;
+						operation.vertexBufferOverride = skinningData.first;
+						operation.vertexLayoutOverride = skinningData.second;
 						operation.isCounterClockwise = isCounterClockwise;
 						s_DrawingOperations.push_back(std::move(operation));
 					}
@@ -336,7 +306,7 @@ namespace Blueberry
 		FillPerDrawData();
 	}
 
-	void RenderContext::Cull(Scene* scene, CameraData& cameraData, CullingResults& results)
+	void RenderContext::Cull(Scene* scene, const CameraData& cameraData, CullingResults& results)
 	{
 		Camera* camera = cameraData.camera;
 		if (scene == nullptr || camera == nullptr)
@@ -392,7 +362,7 @@ namespace Blueberry
 			}
 		}
 
-		if (scene->FlushDirtyCullables())
+		if (CullableInterface::Flush())
 		{
 			for (SkinnedMeshRenderer* skinnedMeshRenderer : scene->GetComponents<SkinnedMeshRenderer>())
 			{
@@ -627,7 +597,7 @@ namespace Blueberry
 		s_LastCullerInfo = { nullptr, 0, SortingMode::Default, ObjectsFilter::All };
 	}
 
-	void RenderContext::BindCamera(CullingResults& results, CameraData& cameraData)
+	void RenderContext::BindCamera(const CullingResults& results, const CameraData& cameraData)
 	{
 		Camera* camera = results.camera;
 		PerCameraDataConstantBuffer::BindData(cameraData);
@@ -635,7 +605,7 @@ namespace Blueberry
 		s_CurrentCullerIndex = 0;
 	}
 
-	void RenderContext::DrawSky(CullingResults& results)
+	void RenderContext::DrawSky(const CullingResults& results)
 	{
 		if (results.skyRenderer != nullptr)
 		{
@@ -649,7 +619,7 @@ namespace Blueberry
 		GfxDevice::Draw(GfxDrawingOperation(StandardMeshes::GetFullscreen(), DefaultMaterials::GetSkybox(), 1));
 	}
 
-	void RenderContext::DrawShadows(CullingResults& results, ShadowDrawingSettings& shadowDrawingSettings)
+	void RenderContext::DrawShadows(const CullingResults& results, const ShadowDrawingSettings& shadowDrawingSettings)
 	{
 		Light* light = shadowDrawingSettings.light;
 
@@ -664,7 +634,16 @@ namespace Blueberry
 		DrawRenderers(results, drawingSettings);
 	}
 
-	void RenderContext::DrawRenderers(CullingResults& results, DrawingSettings& drawingSettings)
+	void RenderContext::DrawMotionVectors(const CullingResults& results)
+	{
+		DrawingSettings drawingSettings = {};
+		drawingSettings.passId = s_MotionVectorsPassId;
+		drawingSettings.sortingMode = SortingMode::FrontToBack;
+		drawingSettings.objectsFilter = ObjectsFilter::Dynamic;
+		DrawRenderers(results, drawingSettings);
+	}
+
+	void RenderContext::DrawRenderers(const CullingResults& results, const DrawingSettings& drawingSettings)
 	{
 		if (s_InstanceBuffer == nullptr)
 		{
@@ -687,12 +666,13 @@ namespace Blueberry
 
 		if (!drawingSettings.useGI)
 		{
-			Shader::SetKeyword(s_LightmapId, false);
+			//Shader::SetKeyword(s_LightmapId, false);
 			Shader::SetKeyword(s_ProbesId, false);
 		}
 		else
 		{
 			s_CurrentGIType = GIType::None;
+			Shader::SetKeyword(s_ProbesId, true);
 		}
 
 		// Draw meshes
@@ -703,7 +683,7 @@ namespace Blueberry
 				PerDrawDataConstantBuffer::BindDataInstanced(s_PerDrawData.data() + i, std::min(s_DrawingOperations.size() - i, static_cast<size_t>(INSTANCE_BUFFER_SIZE)));
 			}
 			auto& operation = s_DrawingOperations[i];
-			if (drawingSettings.useGI)
+			/*if (drawingSettings.useGI)
 			{
 				GIType giType = operation.lightmapChartOffset > 0 ? GIType::Lightmap : GIType::Probes;
 				if (giType != s_CurrentGIType)
@@ -720,6 +700,12 @@ namespace Blueberry
 						Shader::SetKeyword(s_ProbesId, true);
 					}
 				}
+			}*/
+			bool isSkinning = operation.vertexBufferOverride != nullptr;	// TODO find better solution
+			if (isSkinning != s_CurrentSkinning)
+			{
+				Shader::SetKeyword(s_SkinningId, isSkinning);
+				s_CurrentSkinning = isSkinning;
 			}
 			if (operation.isBatched)
 			{
@@ -729,19 +715,21 @@ namespace Blueberry
 			{
 				if (operation.submeshIndex == 255)
 				{
-					GfxDevice::Draw(GfxDrawingOperation(operation.mesh, operation.vertexBufferOverride, operation.material, drawingSettings.passId, s_InstanceBuffer, i % INSTANCE_BUFFER_SIZE, 1, operation.isCounterClockwise));
+					GfxDevice::Draw(GfxDrawingOperation(operation.mesh, operation.vertexBufferOverride, operation.vertexLayoutOverride, operation.material, drawingSettings.passId, s_InstanceBuffer, i % INSTANCE_BUFFER_SIZE, 1, operation.isCounterClockwise));
 				}
 				else
 				{
 					auto& subMesh = operation.mesh->GetSubMesh(operation.submeshIndex);
-					GfxDevice::Draw(GfxDrawingOperation(operation.mesh, operation.vertexBufferOverride, operation.material, subMesh.GetIndexCount(), subMesh.GetIndexStart(), operation.mesh->GetVertexCount(), drawingSettings.passId, s_InstanceBuffer, i % INSTANCE_BUFFER_SIZE, 1, operation.isCounterClockwise));
+					GfxDevice::Draw(GfxDrawingOperation(operation.mesh, operation.vertexBufferOverride, operation.vertexLayoutOverride,  operation.material, subMesh.GetIndexCount(), subMesh.GetIndexStart(), operation.mesh->GetVertexCount(), drawingSettings.passId, s_InstanceBuffer, i % INSTANCE_BUFFER_SIZE, 1, operation.isCounterClockwise));
 				}
 			}
 		}
 		MeshBatch::Flush();
+		Shader::SetKeyword(s_SkinningId, false);
+		s_CurrentSkinning = false;
 	}
 
-	void RenderContext::DrawCanvases(CullingResults& results)
+	void RenderContext::DrawCanvases(const CullingResults& results)
 	{
 		for (Canvas* canvas : results.canvases)
 		{

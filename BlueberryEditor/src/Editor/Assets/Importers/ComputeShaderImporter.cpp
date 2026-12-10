@@ -30,7 +30,7 @@ namespace Blueberry
 	bool ComputeShaderImporter::IsRequiringReimport() const
 	{
 		Guid guid = GetGuid();
-		if (AssetDB::HasAssetWithGuidInData(guid) && ShaderImporter::GetLastFilesWriteTime() < PathHelper::GetDirectoryLastWriteTime(GetShaderFolder(guid)))
+		if (AssetDB::HasAssetWithGuidInData(guid) && ShaderImporter::GetDependenciesLastWriteTime(guid) < PathHelper::GetDirectoryLastWriteTime(GetShaderFolder(guid)))
 		{
 			return false;
 		}
@@ -45,7 +45,7 @@ namespace Blueberry
 
 		if (processor.Compile(path))
 		{
-			processor.SaveKernels(GetShaderFolder(guid));
+			processor.Save(GetShaderFolder(guid));
 			ComputeShader* computeShader = GetOrCreateAssetObject<ComputeShader>(1);
 			computeShader->SetName(GetName());
 			computeShader->Initialize(processor.GetShaders(), processor.GetComputeShaderData());

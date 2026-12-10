@@ -9,6 +9,7 @@
 #include "Blueberry\Graphics\Shader.h"
 #include "Blueberry\Graphics\ComputeShader.h"
 #include "Blueberry\Graphics\Mesh.h"
+#include "Blueberry\Graphics\Material.h"
 #include "Blueberry\Audio\AudioClip.h"
 #include "Blueberry\Scene\Entity.h"
 #include "Blueberry\Scene\Scene.h"
@@ -187,12 +188,18 @@ namespace Blueberry
 				{
 					assets.insert_or_assign(ObjectDB::GetGuidFromObjectId(pair.first), object);
 				}
-				if (object->GetType() == Mesh::Type)
+				TypeId type = object->GetType();
+				if (type == Mesh::Type)
 				{
 					Mesh* mesh = static_cast<Mesh*>(object);
 					mesh->Apply();
 				}
-				else if (object->GetType() == LightingSettings::Type)
+				else if (type == Material::Type)
+				{
+					Material* material = static_cast<Material*>(object);
+					material->Apply();
+				}
+				else if (type == LightingSettings::Type)
 				{
 					lightingSettings = static_cast<LightingSettings*>(object);
 				}

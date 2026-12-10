@@ -19,5 +19,6 @@ namespace Blueberry
 		SerializedProperty m_MaterialsProperty;
 		SerializedProperty m_IsCastingShadowsProperty;
 		SerializedProperty m_IsBakeableProperty;
+		SerializedProperty m_HasMotionVectorsProperty;
 	};
 }

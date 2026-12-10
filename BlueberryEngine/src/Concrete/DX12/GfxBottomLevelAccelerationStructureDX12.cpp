@@ -36,6 +36,7 @@ namespace Blueberry
 			geometryDesc.Triangles.VertexBuffer.StrideInBytes = dxVertexBuffer->GetElementSize();
 			geometryDesc.Flags = submesh.isOpaque ? D3D12_RAYTRACING_GEOMETRY_FLAG_OPAQUE : D3D12_RAYTRACING_GEOMETRY_FLAG_NONE;
 			geometryDescs[i] = geometryDesc;
+			m_SubmeshOffsets.push_back(submesh.indexStart);
 		}
 
 		D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS buildFlags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;

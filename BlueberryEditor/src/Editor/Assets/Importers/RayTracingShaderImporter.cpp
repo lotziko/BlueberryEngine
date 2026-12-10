@@ -34,7 +34,7 @@ namespace Blueberry
 	bool RayTracingShaderImporter::IsRequiringReimport() const
 	{
 		Guid guid = GetGuid();
-		if (AssetDB::HasAssetWithGuidInData(guid) && ShaderImporter::GetLastFilesWriteTime() < PathHelper::GetDirectoryLastWriteTime(GetShaderFolder(guid)))
+		if (AssetDB::HasAssetWithGuidInData(guid) && ShaderImporter::GetDependenciesLastWriteTime(guid) < PathHelper::GetDirectoryLastWriteTime(GetShaderFolder(guid)))
 		{
 			return false;
 		}

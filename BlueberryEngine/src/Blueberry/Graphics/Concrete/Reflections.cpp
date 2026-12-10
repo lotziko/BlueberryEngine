@@ -230,7 +230,7 @@ namespace Blueberry
 		}
 	}
 
-	void Reflections::Draw(Scene* scene, Camera* camera, Rectangle viewport, Vector2Int size, PerCameraData& perCameraData)
+	void Reflections::Draw(Scene* scene, Camera* camera, GfxTexture* motionVectorsRenderTarget, Rectangle viewport, Vector2Int size, PerCameraData& perCameraData)
 	{
 		PerCameraReflectionsData& reflectionsData = perCameraData.m_ReflectionsData;
 
@@ -379,54 +379,6 @@ namespace Blueberry
 				++lightData.lightsCount.z;
 			}
 		}
-		//for (ProbeVolume* probeVolume : scene->GetComponents<ProbeVolume>())
-		//{
-		//	lightData.hasProbeVolume = 1;
-
-		//	if (probeVolume->GetIndex() != UINT32_MAX)
-		//	{
-		//		Vector3 positionWS = probeVolume->GetTransform()->GetPosition();
-		//		Vector3 size = probeVolume->GetSize();
-		//		Vector3Int volumeSize = probeVolume->GetDensity();
-
-		//		Vector3 positionMinVS = Vector3(FLT_MAX, FLT_MAX, FLT_MAX);
-		//		Vector3 positionMaxVS = Vector3(-FLT_MAX, -FLT_MAX, -FLT_MAX);
-		//		Vector3 halfSize = size * 0.5f;
-
-		//		for (uint32_t j = 0; j < 8; ++j)
-		//		{
-		//			Vector3 cornerWS = positionWS + Vector3((j & 1 ? 1 : -1) * halfSize.x, (j & 2 ? 1 : -1) * halfSize.y, (j & 4 ? 1 : -1) * halfSize.z);
-		//			Vector3 cornerVS = Vector3::Transform(cornerWS, view);
-		//			positionMinVS = Vector3::Min(positionMinVS, cornerVS);
-		//			positionMaxVS = Vector3::Max(positionMaxVS, cornerVS);
-		//		}
-
-		//		ProbeVolumeBufferData data;
-		//		data.positionMinWS = positionWS - halfSize;
-		//		data.positionMinVS = positionMinVS;
-		//		data.positionMaxWS = positionWS + halfSize;
-		//		data.positionMaxVS = positionMaxVS;
-		//		data.invSizeWS = Vector3(1.0f / size.x, 1.0f / size.y, 1.0f / size.z);
-		//		data.topLevelSize = Vector3Uint(static_cast<uint32_t>(volumeSize.x), static_cast<uint32_t>(volumeSize.y), static_cast<uint32_t>(volumeSize.z));
-		//		data.probeAtlasOffset = probeVolume->m_ProbeAtlasOffset;
-
-		//		s_ProbeVolumeDatas[probeVolumeOffset] = data;
-		//		++probeVolumeOffset;
-		//		++lightData.lightsCount.z;
-		//	}
-		//	//// TODO OBB
-		//	//Vector3 center = probeVolume->GetTransform()->GetPosition();
-		//	//Vector3 size = probeVolume->GetSize();
-		//	//Vector3 extents = size / 2;
-		//	//Vector3Int density = probeVolume->GetDensity();
-		//	//Vector3Int volumeSize = density + Vector3Int(1, 1, 1);
-		//	//Vector3 cellSize = Vector3(size.x / density.x, size.y / density.y, size.z / density.z);
-		//	//lightData.probeVolumeMin = Vector4(center - extents - cellSize * 0.5f);
-		//	//lightData.probeVolumeSize = Vector4(static_cast<float>(volumeSize.x), static_cast<float>(volumeSize.y), static_cast<float>(volumeSize.z), 0.0f);
-		//	//lightData.probeVolumeInvSize = Vector4(1.0f / (size.x + cellSize.x), 1.0f / (size.y + cellSize.y), 1.0f / (size.z + cellSize.z), 0);
-		//	//lightData.probeVolumeCellSize = Vector4(cellSize);
-		//	//break;
-		//}
 		s_ReflectionsLightBuffer->SetData(reinterpret_cast<char*>(&lightData), sizeof(ReflectionsLightData));
 
 		ReblurSharedData reblurData = {};
@@ -445,7 +397,7 @@ namespace Blueberry
 		reblurData.hitDistSettings = Vector4(3.0f, 0.1f, 20.0f, 0.0f);
 		reblurData.viewVectorWorld = Vector4(-viewToWorld._31, -viewToWorld._32, -viewToWorld._33, 0.0f);
 		reblurData.viewVectorWorldPrev = Vector4(-reflectionsData.previousViewToWorld._31, -reflectionsData.previousViewToWorld._32, -reflectionsData.previousViewToWorld._33, 0.0f);
-		reblurData.mvScale = Vector4(1.0f, 1.0f, 1.0f, 1.0f);
+		reblurData.mvScale = Vector4(1.0f, 1.0f, 1.0f, 0.0f);
 		reblurData.convergenceSettings = Vector4(1.0f, 0.2f, 0.8f, 0.0f);
 		reblurData.antilagSettings = Vector2(2.0f, 3.0f);
 		reblurData.resourceSize = Vector2(static_cast<float>(size.x), static_cast<float>(size.y));
@@ -502,8 +454,8 @@ namespace Blueberry
 		reblurData.minHitDistanceWeight = 0.1f;
 		reblurData.diffMinMaterial = 4.0f;
 		reblurData.specMinMaterial = 4.0f;
-		reblurData.responsiveAccumulationInvRoughnessThreshold = 1000.0f;
-		reblurData.responsiveAccumulationMinAccumulatedFrameNum = 3;
+		reblurData.responsiveAccumulationInvRoughnessThreshold = 25.0f;
+		reblurData.responsiveAccumulationMinAccumulatedFrameNum = 1;
 		reblurData.hasHistoryConfidence = 0;
 		reblurData.hasDisocclusionThresholdMix = 0;
 		reblurData.diffCheckerboard = 2;
@@ -562,7 +514,7 @@ namespace Blueberry
 		GfxDevice::SetGlobalTexture(s_ReblurInTilesId, tiles);
 		GfxDevice::SetGlobalTexture(s_ReblurInNormalRoughnessId, normalRoughness);
 		GfxDevice::SetGlobalTexture(s_ReblurInViewZId, viewZ);
-		GfxDevice::SetGlobalTexture(s_ReblurInMvId, DefaultTextures::GetBlack2D()->Get());
+		GfxDevice::SetGlobalTexture(s_ReblurInMvId, motionVectorsRenderTarget);
 		GfxDevice::SetGlobalTexture(s_ReblurInSpecId, filteredRadiance);
 		GfxDevice::SetGlobalTexture(s_ReblurInSpecHitDistForTrackingId, trackingDistance);
 		GfxDevice::SetGlobalTexture(s_ReblurInDisocclusionThresholdMixId, viewZ);

@@ -1329,6 +1329,18 @@ namespace Blueberry
 		return result;
 	}
 
+	Matrix GetUnscaledMatrix(Matrix& matrix)
+	{
+		Vector3 translation;
+		Quaternion rotation;
+		Vector3 scale;
+		if (matrix.Decompose(scale, rotation, translation))
+		{
+			return Math::CreateTRS(translation, rotation, Vector3::One);
+		}
+		return matrix;
+	}
+
 	bool Gizmos::PositionHandle(Vector3& position, const Quaternion& rotation, bool isLocal)
 	{
 		Quaternion orientation = isLocal ? rotation : Quaternion::Identity;
@@ -1337,13 +1349,19 @@ namespace Blueberry
 		int order[3];
 		CalculateAxisDrawOrder(position, axis, order);
 
-		Vector3 worldPosition = Math::MultiplyPoint(s_Context.matrix, position);
+		Matrix originalMatrix = s_Context.matrix;
+		Matrix originalInverse = s_Context.inverseMatrix;
+		Matrix gizmoMatrix = GetUnscaledMatrix(originalMatrix);
+
+		Vector3 worldPosition = Math::MultiplyPoint(originalMatrix, position);
 		Vector3 inverseViewDirection = s_Context.camera->IsOrthographic() ? s_Context.camera->GetInverseViewMatrix().Forward() : s_Context.camera->GetTransform()->GetPosition() - worldPosition;
 		inverseViewDirection.Normalize();
+		Vector3 gizmoLocalPosition = Math::MultiplyPoint(gizmoMatrix.Invert(), worldPosition);
+		SetMatrix(gizmoMatrix);
 
 		PushId(GetUniqueId());
 		bool result = false;
-		float handleSize = GetHandleSize(position);
+		float handleSize = GetHandleSize(gizmoLocalPosition);
 		Color currentColor = GetColor();
 		for (int i = 0; i < 3; ++i)
 		{
@@ -1353,22 +1371,28 @@ namespace Blueberry
 			{
 				SetColor(s_AxisHandleColor[j + 3]);
 				Vector3 planeOffset = Math::MultiplyVector(orientation, s_PlaneOffset[j]) * handleSize * 0.35f;
-				Vector3 planePosition = position + planeOffset;
+				Vector3 planePosition = gizmoLocalPosition + planeOffset;
 				Vector3 slideDirection1 = Math::MultiplyVector(orientation, s_PlaneSlideDirection1[j]);
 				Vector3 slideDirection2 = Math::MultiplyVector(orientation, s_PlaneSlideDirection2[j]);
 				if (Slider2D(s_AxisHandleId[j + 3], planePosition, planeDirection, slideDirection1, slideDirection2, handleSize * 0.1f, &DistanceToCircle, &DrawPositionSquareCap))
 				{
-					position = planePosition - planeOffset;
+					gizmoLocalPosition = planePosition - planeOffset;
 					result = true;
 				}
 			}
 			j = order[i];
 			SetColor(s_AxisHandleColor[j]);
-			if (Slider1D(s_AxisHandleId[j], position, axis[j], handleSize, &DistanceToArrow, &DrawPositionCap))
+			if (Slider1D(s_AxisHandleId[j], gizmoLocalPosition, axis[j], handleSize, &DistanceToArrow, &DrawPositionCap))
 			{
 				result = true;
 			}
 		}
+		if (result)
+		{
+			Vector3 newWorldPosition = Math::MultiplyPoint(gizmoMatrix, gizmoLocalPosition);
+			position = Math::MultiplyPoint(originalInverse, newWorldPosition);
+		}
+		SetMatrix(originalMatrix);
 		SetColor(currentColor);
 		PopId();
 		return result;
@@ -1382,13 +1406,18 @@ namespace Blueberry
 		int order[3];
 		CalculateAxisDrawOrder(position, axis, order);
 
-		Vector3 worldPosition = Math::MultiplyPoint(s_Context.matrix, position);
+		Matrix originalMatrix = s_Context.matrix;
+		Matrix gizmoMatrix = GetUnscaledMatrix(originalMatrix);
+
+		Vector3 worldPosition = Math::MultiplyPoint(originalMatrix, position);
 		Vector3 inverseViewDirection = s_Context.camera->IsOrthographic() ? s_Context.camera->GetInverseViewMatrix().Forward() : s_Context.camera->GetTransform()->GetPosition() - worldPosition;
 		inverseViewDirection = Math::MultiplyVector(s_Context.inverseMatrix, inverseViewDirection);
+		Vector3 gizmoLocalPosition = Math::MultiplyPoint(gizmoMatrix.Invert(), worldPosition);
+		SetMatrix(gizmoMatrix);
 
 		PushId(GetUniqueId());
 		bool result = false;
-		float handleSize = GetHandleSize(position);
+		float handleSize = GetHandleSize(gizmoLocalPosition);
 		bool currentIsIgnoringDepth = Gizmos::GetIgnoreDepth();
 		Color currentColor = GetColor();
 		float currentThickness = Gizmos::GetThickness();
@@ -1404,17 +1433,18 @@ namespace Blueberry
 			towardCameraInPlane.Normalize();
 			Vector3 from = towardCameraInPlane.Cross(normal);
 
-			if (RotationHandleArc(s_AxisHandleId[j], position, rotation, normal, from, 180.0f, s_TransformGizmoScale * handleSize))
+			if (RotationHandleArc(s_AxisHandleId[j], gizmoLocalPosition, rotation, normal, from, 180.0f, s_TransformGizmoScale * handleSize))
 			{
 				result = true;
 			}
 		}
 		inverseViewDirection.Normalize();
 		SetColor(s_AxisHandleColor[6]);
-		if (RotationHandleDisc(s_AxisHandleId[6], position, rotation, inverseViewDirection, s_TransformGizmoScale * handleSize))
+		if (RotationHandleDisc(s_AxisHandleId[6], gizmoLocalPosition, rotation, inverseViewDirection, s_TransformGizmoScale * handleSize))
 		{
 			result = true;
 		}
+		SetMatrix(originalMatrix);
 		SetIgnoreDepth(currentIsIgnoringDepth);
 		SetColor(currentColor);
 		SetThickness(0.0f);
@@ -1430,9 +1460,15 @@ namespace Blueberry
 		int order[3];
 		CalculateAxisDrawOrder(position, axis, order);
 
+		Matrix originalMatrix = s_Context.matrix;
+		Vector3 worldPosition = Math::MultiplyPoint(originalMatrix, position);
+		Matrix gizmoMatrix = GetUnscaledMatrix(originalMatrix);
+		Vector3 gizmoLocalPosition = Math::MultiplyPoint(gizmoMatrix.Invert(), worldPosition);
+		SetMatrix(gizmoMatrix);
+
 		PushId(GetUniqueId());
 		bool result = false;
-		float handleSize = GetHandleSize(position);
+		float handleSize = GetHandleSize(gizmoLocalPosition);
 		Color currentColor = GetColor();
 		for (int i = 0; i < 3; ++i)
 		{
@@ -1444,15 +1480,18 @@ namespace Blueberry
 				s_StartScale = scale;
 			}
 
-			Vector3 sliderPosition = position;
+			Vector3 sliderPosition = gizmoLocalPosition;
 			if (Slider1D(s_AxisHandleId[j], sliderPosition, axis[j], handleSize, &DistanceToArrow, &DrawScaleCap))
 			{
-				Vector3 delta = sliderPosition - position;
-				Vector3 axisDelta = axis[j] * delta.Dot(axis[j]);
-				scale = s_StartScale + axisDelta;
+				Vector3 delta = sliderPosition - gizmoLocalPosition;
+				float amount = delta.Dot(axis[j]);
+				float axisDelta[3] = {};
+				axisDelta[j] = amount;
+				scale = s_StartScale + Vector3(axisDelta);
 				result = true;
 			}
 		}
+		SetMatrix(originalMatrix);
 		SetColor(currentColor);
 		PopId();
 		return result;

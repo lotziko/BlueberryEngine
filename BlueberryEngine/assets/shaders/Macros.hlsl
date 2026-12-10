@@ -26,6 +26,7 @@ static uint _RenderInstanceId;
 #endif
 
 #define OBJECT_TO_WORLD_MATRIX				_PerDrawData[_RenderInstanceId].modelMatrix
+#define PREVIOUS_OBJECT_TO_WORLD_MATRIX		_PerDrawData[_RenderInstanceId].previousModelMatrix
 #define WORLD_TO_OBJECT_MATRIX				_PerDrawData[_RenderInstanceId].normalMatrix
 #define LIGHTMAP_CHART_OFFSET				_PerDrawData[_RenderInstanceId].lightmapChartOffset
 #define VIEW_MATRIX							_ViewMatrix[_ViewIndex]
@@ -34,6 +35,7 @@ static uint _RenderInstanceId;
 #define INVERSE_VIEW_MATRIX					_InverseViewMatrix[_ViewIndex]
 #define INVERSE_PROJECTION_MATRIX			_InverseProjectionMatrix[_ViewIndex]
 #define INVERSE_VIEW_PROJECTION_MATRIX		_InverseViewProjectionMatrix[_ViewIndex]
+#define PREVIOUS_VIEW_PROJECTION_MATRIX		_PreviousViewProjectionMatrix[_ViewIndex]
 #define CAMERA_POSITION_WS					_CameraPositionWS.xyz
 #define CAMERA_FORWARD_DIRECTION_WS			_CameraForwardDirectionWS.xyz
 #define CAMERA_SIZE_INV_SIZE				_CameraSizeInvSize

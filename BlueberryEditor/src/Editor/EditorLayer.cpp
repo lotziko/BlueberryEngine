@@ -13,6 +13,7 @@
 #include "Blueberry\Physics\Physics.h"
 #include "Blueberry\Physics\PhysicsShapeCache.h"
 #include "Blueberry\Scene\Scene.h"
+#include "Blueberry\Scene\FrameEndUpdateInterface.h"
 #include "Blueberry\Audio\Audio.h"
 
 #include "Editor\EditorSceneManager.h"
@@ -133,9 +134,9 @@ namespace Blueberry
 
 	void EditorLayer::OnDraw()
 	{
-		Scene* scene = EditorSceneManager::GetScene();
 		if (Application::IsRunning())
 		{
+			Scene* scene = EditorSceneManager::GetScene();
 			if (scene != nullptr)
 			{
 				scene->Update();
@@ -157,6 +158,7 @@ namespace Blueberry
 
 		if (s_FrameUpdateRequested)
 		{
+			FrameEndUpdateInterface::Flush();
 			Time::EndFrame();
 			Timer::Update();
 			GfxTexturePool::Update();

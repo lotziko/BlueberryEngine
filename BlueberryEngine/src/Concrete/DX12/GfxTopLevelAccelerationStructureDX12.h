@@ -17,6 +17,7 @@ namespace Blueberry
 	{
 		GfxBottomLevelAccelerationStructure* bottomLevelAccelerationStructure;
 		GfxRayTracingGeometryData geometryData;
+		uint32_t indexOffset;
 		Material* material;
 	};
 

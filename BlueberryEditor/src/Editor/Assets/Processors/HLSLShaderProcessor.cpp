@@ -41,7 +41,7 @@ namespace Blueberry
 					for (size_t j = 0; j < vertexVariantCount; ++j)
 					{
 						ByteData data;
-						if (!compiler->Compile(compilationPass.vertexEntryPoint.c_str(), HLSLShaderCompilerProfile::Vertex, j, data))
+						if (!compiler->Compile(compilationPass.vertexEntryPoint.c_str(), HLSLShaderCompilerProfile::Vertex, j, data, m_Dependencies))
 						{
 							return false;
 						}
@@ -59,7 +59,7 @@ namespace Blueberry
 					pass.SetGeometryOffset(static_cast<uint32_t>(m_VariantsData.geometryShaderIndices.size()));
 
 					ByteData data;
-					if (!compiler->Compile(compilationPass.geometryEntryPoint.c_str(), HLSLShaderCompilerProfile::Geometry, 0, data))
+					if (!compiler->Compile(compilationPass.geometryEntryPoint.c_str(), HLSLShaderCompilerProfile::Geometry, 0, data, m_Dependencies))
 					{
 						return false;
 					}
@@ -79,7 +79,7 @@ namespace Blueberry
 					for (size_t j = 0; j < fragmentVariantCount; ++j)
 					{
 						ByteData data;
-						if (!compiler->Compile(compilationPass.fragmentEntryPoint.c_str(), HLSLShaderCompilerProfile::Fragment, j, data))
+						if (!compiler->Compile(compilationPass.fragmentEntryPoint.c_str(), HLSLShaderCompilerProfile::Fragment, j, data, m_Dependencies))
 						{
 							return false;
 						}
@@ -97,7 +97,7 @@ namespace Blueberry
 		return true;
 	}
 
-	void HLSLShaderProcessor::SaveVariants(const String& folderPath)
+	void HLSLShaderProcessor::Save(const String& folderPath)
 	{
 		std::filesystem::path indexesPath = folderPath;
 		indexesPath.append("indexes");
@@ -117,6 +117,16 @@ namespace Blueberry
 		output.write(reinterpret_cast<char*>(&blobsCount), sizeof(uint32_t));
 		output.close();
 
+		std::filesystem::path dependenciesPath = folderPath;
+		dependenciesPath.append("dependencies");
+
+		output.open(dependenciesPath, std::ofstream::binary);
+		for (auto& dependency : m_Dependencies)
+		{
+			output << dependency << "\n";
+		}
+		output.close();
+
 		for (size_t i = 0; i < m_VariantsData.shaders.size(); ++i)
 		{
 			std::filesystem::path path = folderPath;
@@ -125,7 +135,7 @@ namespace Blueberry
 		}
 	}
 
-	bool HLSLShaderProcessor::LoadVariants(const String& folderPath)
+	bool HLSLShaderProcessor::Load(const String& folderPath)
 	{
 		std::filesystem::path indexesPath = folderPath;
 		indexesPath.append("indexes");
@@ -163,9 +173,36 @@ namespace Blueberry
 				ByteData data = FileHelper::LoadBinary(stringPath);
 				m_VariantsData.shaders.push_back(std::move(data));
 			}
-			return true;
 		}
-		return false;
+		else
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	bool HLSLShaderProcessor::LoadDependencies(const String& folderPath, List<String>& dependencies)
+	{
+		std::filesystem::path dependenciesPath = folderPath;
+		dependenciesPath.append("dependencies");
+
+		if (std::filesystem::exists(dependenciesPath))
+		{
+			std::ifstream input;
+			input.open(dependenciesPath, std::wifstream::binary);
+			std::string line;
+			while (std::getline(input, line))
+			{
+				dependencies.push_back(String(line));
+			}
+			input.close();
+		}
+		else
+		{
+			return false;
+		}
+		return true;
 	}
 
 	const ShaderData& HLSLShaderProcessor::GetShaderData()

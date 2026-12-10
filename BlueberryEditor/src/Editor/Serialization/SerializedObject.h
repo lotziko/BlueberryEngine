@@ -90,7 +90,7 @@ namespace Blueberry
 
 		bool IsValid();
 		void Update();
-		void UpdateIfNeeded();
+		bool UpdateIfNeeded();
 
 		bool ApplyModifiedProperties();
 
@@ -126,8 +126,6 @@ namespace Blueberry
 		List<size_t> m_ReleasedIndexes = {};
 		List<bool> m_IsPrefabInstance = {};
 		size_t m_TargetChangesCount = 0;
-
-		//static ObjectUpdateEvent s_ObjectUpdated;
 
 		friend class SerializedProperty;
 	};

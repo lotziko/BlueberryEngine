@@ -128,7 +128,8 @@ namespace Blueberry
 			{
 				PerDrawDataConstantBuffer::BindData(skinnedMeshRenderer->GetLocalToWorldMatrix());
 				PerObjectDataConstantBuffer::BindData(ConvertIndexToColor(index));
-				GfxDevice::Draw(GfxDrawingOperation(mesh, Skinning::GetVertexBuffer(skinnedMeshRenderer), s_MeshObjectPickerMaterial));
+				auto& skinningData = Skinning::GetSkinningData(skinnedMeshRenderer);
+				GfxDevice::Draw(GfxDrawingOperation(mesh, skinningData.first, skinningData.second, s_MeshObjectPickerMaterial));
 				validObjects[index] = entity->GetObjectId();
 				++index;
 			}
@@ -264,7 +265,8 @@ namespace Blueberry
 					{
 						PerDrawDataConstantBuffer::BindData(skinnedMeshRenderer->GetLocalToWorldMatrix());
 						PerObjectDataConstantBuffer::BindData(ConvertIndexToColor(10000));
-						GfxDevice::Draw(GfxDrawingOperation(mesh, Skinning::GetVertexBuffer(skinnedMeshRenderer), s_MeshObjectPickerMaterial));
+						auto& skinningData = Skinning::GetSkinningData(skinnedMeshRenderer);
+						GfxDevice::Draw(GfxDrawingOperation(mesh, skinningData.first, skinningData.second, s_MeshObjectPickerMaterial));
 					}
 				}
 			}

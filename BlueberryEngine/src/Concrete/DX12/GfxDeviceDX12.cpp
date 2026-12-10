@@ -360,9 +360,9 @@ namespace Blueberry
 
 	void GfxDeviceDX12::SetRenderTargetImpl(GfxTexture** renderTextures, uint32_t renderTexturesCount, GfxTexture* depthStencilTexture, uint32_t arraySlice, uint32_t mipLevel)
 	{
-		m_TargetInfo.renderTargetFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
-		for (uint32_t i = 1; i < m_BindedRenderTargetsCount; ++i)
+		for (uint32_t i = 0; i < BINDED_TARGET_COUNT; ++i)
 		{
+			m_BindedRenderTargets[i] = nullptr;
 			m_TargetInfo.renderTargetFormats[i] = DXGI_FORMAT_UNKNOWN;
 		}
 		if (renderTexturesCount == 0 && depthStencilTexture == nullptr)
@@ -373,10 +373,6 @@ namespace Blueberry
 				m_CommandList->ResourceBarrier(1, &CD3DX12_RESOURCE_BARRIER::Transition(backbuffer.resource.Get(), backbuffer.state, D3D12_RESOURCE_STATE_RENDER_TARGET));
 				m_CommandList->OMSetRenderTargets(1, &backbuffer.renderTargetView.GetCPU(), FALSE, nullptr);
 				backbuffer.state = D3D12_RESOURCE_STATE_RENDER_TARGET;
-			}
-			for (uint32_t i = 0; i < m_BindedRenderTargetsCount; ++i)
-			{
-				m_BindedRenderTargets[i] = nullptr;
 			}
 			m_BindedDepthStencil = nullptr;
 			m_TargetInfo.renderTargetFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;

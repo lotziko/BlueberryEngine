@@ -84,8 +84,9 @@ namespace Blueberry
 		List<TextureData>& GetTextureDatas();
 		void AddTextureData(const TextureData& data);
 		void AddFloatData(const FloatData& data);
+		void AddIntegerData(const IntegerData& data);
 
-		bool HasKeyword(const String& keyword);
+		bool HasKeyword(const String& keyword) const;
 		void SetKeyword(const String& keyword, bool enabled);
 		uint32_t GetActiveKeywordsMask();
 
@@ -114,10 +115,11 @@ namespace Blueberry
 
 		GfxBuffer* GetPerMaterialDataBuffer();
 
+		void Apply();
+
 		virtual void OnNotify(void* args) final;
 
 	private:
-		void ApplyProperties();
 		void FillData();
 		void CalculateKeywordMask();
 		void ApplyTextureBinding(size_t id, Texture* texture);

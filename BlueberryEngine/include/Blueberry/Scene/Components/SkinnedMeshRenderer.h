@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Renderer.h"
+#include "Blueberry\Graphics\VertexLayout.h"
 
 namespace Blueberry
 {
@@ -79,6 +80,8 @@ namespace Blueberry
 		GfxBuffer* m_SkinningVertexBuffer = nullptr;
 		ObjectId m_SkinningMeshId = INVALID_ID;
 		uint32_t m_SkinningMeshUpdateCount = 0;
+		bool m_SkinningHasMotionVectors = false;
+		VertexLayout m_SkinningLayout;
 
 		friend class Skinning;
 	};

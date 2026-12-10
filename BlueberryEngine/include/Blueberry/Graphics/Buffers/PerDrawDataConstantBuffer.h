@@ -10,6 +10,7 @@ namespace Blueberry
 	struct PerDrawData
 	{
 		Matrix modelMatrix;
+		Matrix previousModelMatrix;
 		Matrix normalMatrix;
 		Vector4 lightmapChartOffset;
 	};

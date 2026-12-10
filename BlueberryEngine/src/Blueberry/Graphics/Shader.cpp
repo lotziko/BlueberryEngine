@@ -47,7 +47,7 @@ namespace Blueberry
 	OBJECT_DEFINITION(Shader, Object)
 	{
 		DEFINE_BASE_FIELDS(Shader, Object)
-		DEFINE_FIELD(Shader, m_Data, BindingType::Data, FieldOptions().SetObjectType(&ShaderData::Type))
+		DEFINE_FIELD(Shader, m_Data, BindingType::Data, FieldOptions().SetObjectType(&ShaderData::Type).SetVisibility(VisibilityType::Hidden))
 	}
 
 	List<size_t> Shader::s_ActiveKeywords = {};
@@ -355,6 +355,18 @@ namespace Blueberry
 		}
 		BB_ERROR("Property " << name << " was not found.")
 		return PropertyData();
+	}
+
+	bool ShaderData::HasProperty(const String& name) const
+	{
+		for (auto& property : m_Properties)
+		{
+			if (property.GetName() == name)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	void ShaderData::SetProperties(const List<PropertyData>& properties)

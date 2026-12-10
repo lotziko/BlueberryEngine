@@ -204,12 +204,13 @@ namespace Blueberry
 			for (UINT j = 0; j < instanceDesc.InstanceID; ++j)
 			{
 				GfxRayTracingInstanceDataDX12& instanceData = dxAccelerationStructure->m_InstanceDatas[instanceDesc.InstanceContributionToHitGroupIndex + j];
+				instanceData.material->GetPropertiesCRC();	// A material without binded textures can get here, need a proper fix
 				auto it = bindingState.materialBindings.find(instanceData.material->GetObjectId());
 				if (it != bindingState.materialBindings.end())
 				{
 					GfxRayTracingRecordStateDX12 recordState = {};
 					recordState.vertexBufferAddress = instanceData.geometryData.vertexBufferAddress;
-					recordState.indexBufferAddress = instanceData.geometryData.indexBufferAddress;
+					recordState.indexBufferAddress = instanceData.geometryData.indexBufferAddress + instanceData.indexOffset * sizeof(uint32_t);
 					recordState.vertexStride = instanceData.geometryData.vertexStride;
 					recordState.normalOffset = instanceData.geometryData.normalOffset;
 					recordState.uv0Offset = instanceData.geometryData.uv0Offset;
@@ -254,7 +255,7 @@ namespace Blueberry
 
 					GfxRayTracingRecordStateDX12 recordState = {};
 					recordState.vertexBufferAddress = instanceData.geometryData.vertexBufferAddress;
-					recordState.indexBufferAddress = instanceData.geometryData.indexBufferAddress;
+					recordState.indexBufferAddress = instanceData.geometryData.indexBufferAddress + instanceData.indexOffset * sizeof(uint32_t);
 					recordState.vertexStride = instanceData.geometryData.vertexStride;
 					recordState.normalOffset = instanceData.geometryData.normalOffset;
 					recordState.uv0Offset = instanceData.geometryData.uv0Offset;

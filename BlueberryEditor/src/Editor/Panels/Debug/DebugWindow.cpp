@@ -34,6 +34,12 @@ namespace Blueberry
 			GraphicsSettings::SetScreenReflections(screenReflections);
 		}
 
+		bool motionVectors = GraphicsSettings::GetMotionVectors();
+		if (ImGui::BoolEdit("Motion Vectors", &motionVectors))
+		{
+			GraphicsSettings::SetMotionVectors(motionVectors);
+		}
+
 		float debugValue0 = GraphicsSettings::GetDebugValue0();
 		if (ImGui::FloatEdit("Debug value 0", &debugValue0, 0, 1))
 		{

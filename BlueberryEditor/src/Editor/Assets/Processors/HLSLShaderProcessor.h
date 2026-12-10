@@ -14,8 +14,10 @@ namespace Blueberry
 		~HLSLShaderProcessor() = default;
 
 		bool Compile(const String& path);
-		void SaveVariants(const String& folderPath);
-		bool LoadVariants(const String& folderPath);
+		void Save(const String& folderPath);
+		bool Load(const String& folderPath);
+
+		static bool LoadDependencies(const String& folderPath, List<String>& dependencies);
 
 		const ShaderData& GetShaderData();
 		const VariantsData& GetVariantsData();
@@ -23,5 +25,6 @@ namespace Blueberry
 	private:
 		ShaderData m_ShaderData;
 		VariantsData m_VariantsData;
+		HashSet<String> m_Dependencies;
 	};
 }

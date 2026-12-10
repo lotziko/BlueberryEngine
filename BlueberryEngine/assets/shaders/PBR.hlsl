@@ -326,7 +326,7 @@ float3 CalculatePBR(SurfaceData surfaceData, InputData inputData)
 
 #if (SCREEN_REFLECTIONS)
 	float3 screenSpecular = CalculateIndirectSpecularScreen(inputData.normalWS, inputData.renderTargetUV, inputData.viewDirectionWS, albedo, surfaceData.roughness, reflectance);
-	indirectSpecularTerm += screenSpecular * 0.5;	// TODO properly match screen reflection with probes
+	indirectSpecularTerm += screenSpecular;
 #endif
 
 	surfaceData.occlusion *= saturate(LOAD_TEXTURE2D_X(_ScreenOcclusionTexture, inputData.normalizedScreenSpaceUV * CAMERA_SIZE_INV_SIZE.xy).r / 255.0);

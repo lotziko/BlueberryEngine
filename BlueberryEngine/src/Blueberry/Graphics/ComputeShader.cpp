@@ -20,7 +20,7 @@ namespace Blueberry
 	OBJECT_DEFINITION(ComputeShader, Object)
 	{
 		DEFINE_BASE_FIELDS(ComputeShader, Object)
-		DEFINE_FIELD(ComputeShader, m_Data, BindingType::Data, FieldOptions().SetObjectType(&ComputeShaderData::Type))
+		DEFINE_FIELD(ComputeShader, m_Data, BindingType::Data, FieldOptions().SetObjectType(&ComputeShaderData::Type).SetVisibility(VisibilityType::Hidden))
 	}
 
 	void KernelData::SetName(const String& name)

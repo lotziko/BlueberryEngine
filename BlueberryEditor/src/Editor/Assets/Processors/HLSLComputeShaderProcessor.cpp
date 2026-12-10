@@ -30,7 +30,7 @@ namespace Blueberry
 			for (int i = 0; i < compilationData.computeEntryPoints.size(); ++i)
 			{
 				ByteData data;
-				if (!compiler->Compile(compilationData.computeEntryPoints[i], HLSLShaderCompilerProfile::Compute, 0, data))
+				if (!compiler->Compile(compilationData.computeEntryPoints[i], HLSLShaderCompilerProfile::Compute, 0, data, m_Dependencies))
 				{
 					return false;
 				}
@@ -45,7 +45,7 @@ namespace Blueberry
 		return true;
 	}
 
-	void HLSLComputeShaderProcessor::SaveKernels(const String& folderPath)
+	void HLSLComputeShaderProcessor::Save(const String& folderPath)
 	{
 		std::filesystem::path indexesPath = folderPath;
 		indexesPath.append("indexes");
@@ -62,9 +62,19 @@ namespace Blueberry
 			path.append(std::to_string(i));
 			FileHelper::Save(m_Shaders[i], StringHelper::ToString(path));
 		}
+
+		std::filesystem::path dependenciesPath = folderPath;
+		dependenciesPath.append("dependencies");
+
+		output.open(dependenciesPath, std::ofstream::binary);
+		for (auto& dependency : m_Dependencies)
+		{
+			output << dependency << "\n";
+		}
+		output.close();
 	}
 
-	bool HLSLComputeShaderProcessor::LoadKernels(const String& folderPath)
+	bool HLSLComputeShaderProcessor::Load(const String& folderPath)
 	{
 		std::filesystem::path indexesPath = folderPath;
 		indexesPath.append("indexes");

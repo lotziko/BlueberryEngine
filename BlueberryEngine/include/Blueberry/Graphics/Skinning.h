@@ -5,6 +5,7 @@
 namespace Blueberry
 {
 	class GfxBuffer;
+	class VertexLayout;
 	class SkinnedMeshRenderer;
 	class ComputeShader;
 
@@ -14,7 +15,7 @@ namespace Blueberry
 		static void Initialize();
 		static void Shutdown();
 
-		static GfxBuffer* GetVertexBuffer(SkinnedMeshRenderer* renderer);
+		static std::pair<GfxBuffer*, VertexLayout*> GetSkinningData(SkinnedMeshRenderer* renderer);
 
 	private:
 		static ComputeShader* s_SkinningShader;

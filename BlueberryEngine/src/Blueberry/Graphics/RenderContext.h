@@ -80,12 +80,13 @@ namespace Blueberry
 	class RenderContext
 	{
 	public:
-		static void Cull(Scene* scene, CameraData& cameraData, CullingResults& results);
-		static void BindCamera(CullingResults& results, CameraData& cameraData);
-		static void DrawSky(CullingResults& results);
-		static void DrawShadows(CullingResults& results, ShadowDrawingSettings& shadowDrawingSettings);
-		static void DrawRenderers(CullingResults& results, DrawingSettings& drawingSettings);
-		static void DrawCanvases(CullingResults& results);
+		static void Cull(Scene* scene, const CameraData& cameraData, CullingResults& results);
+		static void BindCamera(const CullingResults& results, const CameraData& cameraData);
+		static void DrawSky(const CullingResults& results);
+		static void DrawShadows(const CullingResults& results, const ShadowDrawingSettings& shadowDrawingSettings);
+		static void DrawMotionVectors(const CullingResults& results);
+		static void DrawRenderers(const CullingResults& results, const DrawingSettings& drawingSettings);
+		static void DrawCanvases(const CullingResults& results);
 
 	private:
 		static GfxBuffer* s_InstanceBuffer;

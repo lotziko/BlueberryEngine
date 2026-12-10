@@ -13,7 +13,7 @@ namespace Blueberry
 		Texcoord0,
 		Texcoord1,
 		Texcoord2,
-		Texcoord4,
+		Texcoord3,
 		BoneWeight,
 		BoneIndex,
 	};
@@ -44,6 +44,7 @@ namespace Blueberry
 		virtual ~VertexLayout() = default;
 		
 		VertexLayout& Append(VertexAttribute type, uint32_t size);
+		VertexLayout& Remove(VertexAttribute type);
 		VertexLayout& Apply();
 		bool Has(VertexAttribute type) const;
 		uint32_t GetOffset(VertexAttribute type) const;

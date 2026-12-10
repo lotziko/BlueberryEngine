@@ -87,6 +87,7 @@ namespace Blueberry
 		Scene* scene = GetScene();
 		if (scene != nullptr)
 		{
+			m_HasMovement = true;
 			m_IsBoundsDirty = true;
 			m_Bounds = GetBounds();
 			scene->GetRendererTree().Add(this, m_Bounds);
@@ -294,11 +295,7 @@ namespace Blueberry
 	void ParticleRenderer::InvalidateBounds()
 	{
 		m_IsBoundsDirty = true;
-		Scene* scene = GetScene();
-		if (scene != nullptr)
-		{
-			scene->MarkCullableDirty(m_ObjectId, this);
-		}
+		CullableInterface::Mark(m_ObjectId, this);
 	}
 
 	Vector3 ParticleRenderer::GetRandomPosition()

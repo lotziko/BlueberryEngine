@@ -8,5 +8,8 @@ namespace Blueberry
 	{
 	public:
 		virtual void OnPreCull() = 0;
+
+		static void Mark(ObjectId id, CullableInterface* object);
+		static bool Flush();
 	};
 }

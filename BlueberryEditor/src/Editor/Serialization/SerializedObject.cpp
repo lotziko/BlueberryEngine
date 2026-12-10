@@ -105,7 +105,7 @@ namespace Blueberry
 		ReadTree();
 	}
 
-	void SerializedObject::UpdateIfNeeded()
+	bool SerializedObject::UpdateIfNeeded()
 	{
 		bool needUpdate = false;
 		for (Object* target : m_Targets)
@@ -121,6 +121,7 @@ namespace Blueberry
 		{
 			ReadTree();
 		}
+		return needUpdate;
 	}
 
 	bool SerializedObject::ApplyModifiedProperties()

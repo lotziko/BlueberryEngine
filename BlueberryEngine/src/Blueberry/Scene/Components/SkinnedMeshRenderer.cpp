@@ -27,8 +27,13 @@ namespace Blueberry
 		Scene* scene = GetScene();
 		if (scene != nullptr)
 		{
+			m_HasMovement = true;
 			m_Bounds = GetBounds();
 			scene->GetRendererTree().Add(this, m_Bounds);
+			if (m_HasMotionVectors)
+			{
+				FrameEndUpdateInterface::Mark(m_ObjectId, this);
+			}
 		}
 		UpdateBoneDatas();
 	}
@@ -59,6 +64,10 @@ namespace Blueberry
 		if (m_IsCullingDirty)
 		{
 			GetScene()->GetRendererTree().Update(this, m_Bounds);
+			if (m_HasMotionVectors)
+			{
+				FrameEndUpdateInterface::Mark(m_ObjectId, this);
+			}
 			m_IsCullingDirty = false;
 		}
 	}
@@ -235,6 +244,10 @@ namespace Blueberry
 			return false;
 		}
 		if (m_SkinningMeshUpdateCount != m_Mesh->GetUpdateCount())
+		{
+			return false;
+		}
+		if (m_SkinningHasMotionVectors != m_HasMotionVectors)
 		{
 			return false;
 		}

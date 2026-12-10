@@ -13,8 +13,8 @@ namespace Blueberry
 		~HLSLComputeShaderProcessor() = default;
 
 		bool Compile(const String& path);
-		void SaveKernels(const String& folderPath);
-		bool LoadKernels(const String& folderPath);
+		void Save(const String& folderPath);
+		bool Load(const String& folderPath);
 
 		const ComputeShaderData& GetComputeShaderData();
 		const List<ByteData>& GetShaders();
@@ -22,5 +22,6 @@ namespace Blueberry
 	private:
 		ComputeShaderData m_ComputeShaderData;
 		List<ByteData> m_Shaders;
+		HashSet<String> m_Dependencies;
 	};
 }

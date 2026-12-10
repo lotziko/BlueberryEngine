@@ -3,6 +3,7 @@
 namespace Blueberry
 {
 	bool GraphicsSettings::s_ScreenReflections = false;
+	bool GraphicsSettings::s_MotionVectors = true;
 	float GraphicsSettings::s_DebugValue0 = 0;
 	float GraphicsSettings::s_DebugValue1 = 0;
 
@@ -14,6 +15,16 @@ namespace Blueberry
 	void GraphicsSettings::SetScreenReflections(bool enabled)
 	{
 		s_ScreenReflections = enabled;
+	}
+
+	bool GraphicsSettings::GetMotionVectors()
+	{
+		return s_MotionVectors;
+	}
+
+	void GraphicsSettings::SetMotionVectors(bool enabled)
+	{
+		s_MotionVectors = enabled;
 	}
 
 	float GraphicsSettings::GetDebugValue0()

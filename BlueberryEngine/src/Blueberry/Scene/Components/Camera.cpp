@@ -22,6 +22,7 @@ namespace Blueberry
 
 	void Camera::OnEnable()
 	{
+		m_PreviousViewProjectionMatrix = Matrix::Identity;
 		m_IsViewDirty = true;
 		GetTransform()->AddDependency(this);
 	}
@@ -34,6 +35,11 @@ namespace Blueberry
 	void Camera::OnTransformInvalidate()
 	{
 		m_IsViewDirty = true;
+	}
+
+	void Camera::OnFrameEndUpdate()
+	{
+		m_PreviousViewProjectionMatrix = m_ViewProjectionMatrix;
 	}
 
 	void Camera::OnPropertiesChanged()
@@ -101,6 +107,19 @@ namespace Blueberry
 			RecalculateProjection();
 		}
 		return m_InverseViewProjectionMatrix;
+	}
+
+	const Matrix& Camera::GetPreviousViewProjectionMatrix()
+	{
+		if (m_IsViewDirty)
+		{
+			RecalculateView();
+		}
+		if (m_IsProjectionDirty)
+		{
+			RecalculateProjection();
+		}
+		return m_PreviousViewProjectionMatrix;
 	}
 
 	bool Camera::IsOrthographic() const
@@ -309,9 +328,18 @@ namespace Blueberry
 
 		m_ViewMatrix = Matrix::CreateLookAt(position, target, up);
 		m_InverseViewMatrix = m_ViewMatrix.Invert();
+		if (m_PreviousViewProjectionMatrix == Matrix::Identity)
+		{
+			m_PreviousViewProjectionMatrix = m_ViewMatrix * m_ProjectionMatrix;
+		}
+		else
+		{
+			m_PreviousViewProjectionMatrix = m_ViewProjectionMatrix;
+		}
 		m_ViewProjectionMatrix = m_ViewMatrix * m_ProjectionMatrix;
 		m_InverseViewProjectionMatrix = m_ViewProjectionMatrix.Invert();
 		m_IsViewDirty = false;
+		FrameEndUpdateInterface::Mark(m_ObjectId, this);
 	}
 
 	void Camera::RecalculateProjection()
@@ -328,5 +356,6 @@ namespace Blueberry
 		m_ViewProjectionMatrix = m_ViewMatrix * m_ProjectionMatrix;
 		m_InverseViewProjectionMatrix = m_ViewProjectionMatrix.Invert();
 		m_IsProjectionDirty = false;
+		FrameEndUpdateInterface::Mark(m_ObjectId, this);
 	}
 }

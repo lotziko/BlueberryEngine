@@ -2,6 +2,7 @@
 
 #include "Component.h"
 #include "Transform.h"
+#include "..\FrameEndUpdateInterface.h"
 
 namespace Blueberry
 {
@@ -13,7 +14,7 @@ namespace Blueberry
 		Reflection,
 	};
 
-	class BB_API Camera : public Component, public TransformDependencyInterface
+	class BB_API Camera : public Component, public TransformDependencyInterface, public FrameEndUpdateInterface
 	{
 		OBJECT_DECLARATION(Camera)
 
@@ -25,6 +26,7 @@ namespace Blueberry
 		virtual void OnDisable() final;
 
 		virtual void OnTransformInvalidate() final;
+		virtual void OnFrameEndUpdate() final;
 		virtual void OnPropertiesChanged() final;
 
 		const Matrix& GetProjectionMatrix();
@@ -33,6 +35,7 @@ namespace Blueberry
 		const Matrix& GetInverseProjectionMatrix();
 		const Matrix& GetInverseViewMatrix();
 		const Matrix& GetInverseViewProjectionMatrix();
+		const Matrix& GetPreviousViewProjectionMatrix();
 
 		bool IsOrthographic() const;
 		void SetOrthographic(bool isOrthographic);
@@ -80,6 +83,7 @@ namespace Blueberry
 		Matrix m_InverseViewMatrix;
 		Matrix m_ViewProjectionMatrix;
 		Matrix m_InverseViewProjectionMatrix;
+		Matrix m_PreviousViewProjectionMatrix;
 
 		bool m_IsViewDirty = true;
 		bool m_IsProjectionDirty = true;

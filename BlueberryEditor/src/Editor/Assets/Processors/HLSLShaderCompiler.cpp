@@ -8,6 +8,10 @@
 
 namespace Blueberry
 {
+	HLSLShaderProcessorInclude::HLSLShaderProcessorInclude(HashSet<String>& dependencies) : dependencies(dependencies)
+	{
+	}
+
 	HRESULT HLSLShaderProcessorInclude::Open(D3D_INCLUDE_TYPE IncludeType, LPCSTR pFileName, LPCVOID pParentData, LPCVOID* ppData, UINT* pBytes)
 	{
 		String filePath("assets/shaders/" + String(pFileName));
@@ -15,6 +19,7 @@ namespace Blueberry
 		{
 			return E_FAIL;
 		}
+		dependencies.insert(filePath);
 
 		// Based on https://github.com/holy-shit/clion-directx-example/blob/master/main.cpp
 		std::streampos dataSize;
@@ -61,7 +66,7 @@ namespace Blueberry
 		m_Defines.push_back({});
 	}
 
-	bool HLSLShaderCompilerFXC::Compile(const String& entryPoint, HLSLShaderCompilerProfile profile, uint32_t variant, ByteData& result)
+	bool HLSLShaderCompilerFXC::Compile(const String& entryPoint, HLSLShaderCompilerProfile profile, uint32_t variant, ByteData& result, HashSet<String>& dependencies)
 	{
 		const char* targetProfile = nullptr;
 		switch (profile)
@@ -92,7 +97,7 @@ namespace Blueberry
 
 		uint32_t flags = D3DCOMPILE_ENABLE_STRICTNESS;
 
-		HLSLShaderProcessorInclude include = {};
+		HLSLShaderProcessorInclude include(dependencies);
 		ComPtr<ID3DBlob> temporaryBlob;
 		ComPtr<ID3DBlob> error;
 
@@ -121,13 +126,20 @@ namespace Blueberry
 		return true;
 	}
 
+	HLSLShaderCompilerIncludeHandler::HLSLShaderCompilerIncludeHandler(HashSet<String>& dependencies) : dependencies(dependencies)
+	{
+	}
+
 	HRESULT STDMETHODCALLTYPE HLSLShaderCompilerIncludeHandler::LoadSource(LPCWSTR pFilename, IDxcBlob** ppIncludeSource)
 	{
-		WString filePath(L"assets/shaders/" + WString(pFilename));
+		String filePath("assets/shaders/" + StringHelper::WideToString(pFilename));
+		StringHelper::Replace(filePath, ".\\", "");
+		StringHelper::Replace(filePath, "\\", "/");
 		if (!std::filesystem::exists(filePath))
 		{
 			return E_FAIL;
 		}
+		dependencies.insert(filePath);
 
 		std::streampos dataSize;
 		char* buffer;
@@ -187,7 +199,7 @@ namespace Blueberry
 		}
 	}
 
-	bool HLSLShaderCompilerDXC::Compile(const String& entryPoint, HLSLShaderCompilerProfile profile, uint32_t variant, ByteData& result)
+	bool HLSLShaderCompilerDXC::Compile(const String& entryPoint, HLSLShaderCompilerProfile profile, uint32_t variant, ByteData& result, HashSet<String>& dependencies)
 	{
 		const wchar_t* targetProfile = nullptr;
 		switch (profile)
@@ -213,7 +225,7 @@ namespace Blueberry
 			m_Defines[i].Value = (1ull << (i - m_ConstantDefines)) & variant ? L"1" : L"0";
 		}
 
-		HLSLShaderCompilerIncludeHandler includeHandler = {};
+		HLSLShaderCompilerIncludeHandler includeHandler(dependencies);
 		ComPtr<IDxcOperationResult> operationResult;
 		DxcBuffer codeBuffer = {};
 		codeBuffer.Ptr = m_Code.c_str();
@@ -249,7 +261,7 @@ namespace Blueberry
 		return true;
 	}
 
-	bool HLSLShaderCompilerDXC::Compile(const String& rayGenerationEntryPoint, const List<String>& anyHitEntryPoints, const List<String>& closestHitEntryPoints, const List<String>& missEntryPoints, ByteData& result)
+	bool HLSLShaderCompilerDXC::Compile(const String& rayGenerationEntryPoint, const List<String>& anyHitEntryPoints, const List<String>& closestHitEntryPoints, const List<String>& missEntryPoints, ByteData& result, HashSet<String>& dependencies)
 	{
 		const wchar_t* targetProfile = L"lib_6_6";
 		WString renameArg = L"-exports ";
@@ -294,7 +306,7 @@ namespace Blueberry
 		}
 		args.push_back(renameArg.c_str());
 
-		HLSLShaderCompilerIncludeHandler includeHandler = {};
+		HLSLShaderCompilerIncludeHandler includeHandler(dependencies);
 		ComPtr<IDxcResult> operationResult;
 		DxcBuffer codeBuffer = {};
 		codeBuffer.Ptr = m_Code.c_str();

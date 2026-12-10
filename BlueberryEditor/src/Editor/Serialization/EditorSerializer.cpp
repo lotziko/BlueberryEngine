@@ -11,6 +11,7 @@
 #include "Blueberry\Graphics\TextureCube.h"
 #include "Blueberry\Graphics\Texture3D.h"
 #include "Blueberry\Graphics\Mesh.h"
+#include "Blueberry\Graphics\Material.h"
 #include "Blueberry\Graphics\Shader.h"
 #include "Blueberry\Graphics\ComputeShader.h"
 #include "Blueberry\Graphics\RayTracingShader.h"
@@ -310,6 +311,11 @@ namespace Blueberry
 			Mesh* mesh = static_cast<Mesh*>(object);
 			mesh->Apply();
 		}
+		else if (type == Material::Type)
+		{
+			Material* material = static_cast<Material*>(object);
+			material->Apply();
+		}
 		else if (type == Texture2D::Type)
 		{
 			Texture2D* texture = static_cast<Texture2D*>(object);
@@ -348,7 +354,7 @@ namespace Blueberry
 			Shader* shader = static_cast<Shader*>(object);
 			String folderPath = ShaderImporter::GetShaderFolder(guid);
 			HLSLShaderProcessor processor;
-			if (processor.LoadVariants(folderPath))
+			if (processor.Load(folderPath))
 			{
 				shader->Initialize(processor.GetVariantsData());
 			}
@@ -358,7 +364,7 @@ namespace Blueberry
 			ComputeShader* shader = static_cast<ComputeShader*>(object);
 			String folderPath = ComputeShaderImporter::GetShaderFolder(guid);
 			HLSLComputeShaderProcessor processor;
-			if (processor.LoadKernels(folderPath))
+			if (processor.Load(folderPath))
 			{
 				shader->Initialize(processor.GetShaders());
 			}

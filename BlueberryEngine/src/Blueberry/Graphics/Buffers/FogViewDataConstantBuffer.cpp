@@ -33,8 +33,6 @@ namespace Blueberry
 
 	void FogViewDataConstantBuffer::BindData(const CameraData& data, const Vector3Int& frustumVolumeSize)
 	{
-		static Matrix previousViewProj = Matrix::Identity;
-
 		if (s_ConstantBuffer == nullptr)
 		{
 			BufferProperties constantBufferProperties = {};
@@ -73,12 +71,10 @@ namespace Blueberry
 		constants.viewDY[0] = topLeft - bottomLeft;
 		constants.viewCorner[0] = bottomLeft;
 		constants.viewPos[0] = position;
-		constants.previousViewProj[0] = GfxDevice::GetGPUMatrix(previousViewProj);
+		constants.previousViewProj[0] = GfxDevice::GetGPUMatrix(camera->GetPreviousViewProjectionMatrix());
 		constants.fogNearRange = Vector4(1.0f - fogFarClipPlane / fogNearClipPlane, fogFarClipPlane / fogNearClipPlane, fogNearClipPlane / fogFarClipPlane, 1.0f / (1.0f - fogNearClipPlane / fogFarClipPlane));
 		constants.frustumVolumeInvSize = Vector4(1.0f / frustumVolumeSize.x, 1.0f / frustumVolumeSize.y, 1.0f / frustumVolumeSize.z, 1.0f / (frustumVolumeSize.z - 1.0f));
 		constants.frustumVolumeSize = Vector4(static_cast<float>(frustumVolumeSize.x), static_cast<float>(frustumVolumeSize.y), static_cast<float>(frustumVolumeSize.z), 0.0f);
-	
-		previousViewProj = camera->GetViewProjectionMatrix();
 
 		s_ConstantBuffer->SetData(reinterpret_cast<char*>(&constants), sizeof(FogViewData));
 		GfxDevice::SetGlobalBuffer(s_FogViewDataId, s_ConstantBuffer);

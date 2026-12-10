@@ -110,7 +110,7 @@ namespace Blueberry
 	{
 		String result;
 		result.reserve(str.size());
-		size_t start = StartsWith(str, "m_") ? 2 : 0;
+		size_t start = StartsWith(str, "m_") ? 2 : StartsWith(str, "_") ? 1 : 0;
 		for (size_t i = start; i < str.size(); ++i)
 		{
 			unsigned char current = static_cast<unsigned char>(str[i]);

@@ -102,7 +102,7 @@ namespace Blueberry
 
 	void Material::OnPropertiesChanged()
 	{
-		ApplyProperties();
+		Apply();
 	}
 
 	Material* Material::Create(Shader* shader)
@@ -114,11 +114,6 @@ namespace Blueberry
 
 	Shader* Material::GetShader()
 	{
-		if (m_IsPropertiesDirty)
-		{
-			ApplyProperties();
-		}
-
 		return m_Shader.Get();
 	}
 
@@ -131,24 +126,12 @@ namespace Blueberry
 				m_Shader->m_Dependencies.erase(m_ObjectId);
 			}
 			m_Shader = shader;
-			ApplyProperties();
+			Apply();
 			if (m_Shader.IsValid())
 			{
 				m_Shader->m_Dependencies.emplace(m_ObjectId);
 			}
 		}
-	}
-
-	void Material::ApplyProperties()
-	{
-		if (m_Shader.IsValid())
-		{
-			m_Shader->m_Dependencies.emplace(m_ObjectId);
-			m_IsPropertiesDirty = false;
-		}
-		FillData();
-		m_PipelineStateCrc = UINT32_MAX;
-		m_ActiveKeywordsMask = UINT32_MAX;
 	}
 
 	const ShaderData* Material::GetShaderData()
@@ -167,17 +150,23 @@ namespace Blueberry
 
 	void Material::AddTextureData(const TextureData& data)
 	{
-		m_Textures.emplace_back(data);
+		m_Textures.push_back(data);
 		FillData();
 	}
 
 	void Material::AddFloatData(const FloatData& data)
 	{
-		m_Floats.emplace_back(data);
+		m_Floats.push_back(data);
 		FillData();
 	}
 
-	bool Material::HasKeyword(const String& keyword)
+	void Material::AddIntegerData(const IntegerData& data)
+	{
+		m_Integers.push_back(data);
+		FillData();
+	}
+
+	bool Material::HasKeyword(const String& keyword) const
 	{
 		return std::find(m_ActiveKeywords.begin(), m_ActiveKeywords.end(), keyword) != m_ActiveKeywords.end();
 	}
@@ -207,7 +196,8 @@ namespace Blueberry
 
 	RenderQueue Material::GetRenderQueue() const
 	{
-		return m_RenderQueue;
+		return HasKeyword("ALPHACLIP") ? RenderQueue::AlphaClip : RenderQueue::Opaque;
+		//return m_RenderQueue;
 	}
 
 	void Material::SetRenderQueue(RenderQueue renderQueue)
@@ -245,7 +235,7 @@ namespace Blueberry
 	{
 		if (m_IsPropertiesDirty)
 		{
-			ApplyProperties();
+			Apply();
 		}
 
 		for (auto& binding : m_BindedTextures)
@@ -277,7 +267,7 @@ namespace Blueberry
 	{
 		if (m_IsPropertiesDirty)
 		{
-			ApplyProperties();
+			Apply();
 		}
 
 		for(auto& binding : m_BindedIntegers)
@@ -309,7 +299,7 @@ namespace Blueberry
 	{
 		if (m_IsPropertiesDirty)
 		{
-			ApplyProperties();
+			Apply();
 		}
 		
 		for (auto& binding : m_BindedFloats)
@@ -341,7 +331,7 @@ namespace Blueberry
 	{
 		if (m_IsPropertiesDirty)
 		{
-			ApplyProperties();
+			Apply();
 		}
 
 		if (m_PropertiesCrc == UINT32_MAX)
@@ -370,7 +360,7 @@ namespace Blueberry
 	{
 		if (m_IsPropertiesDirty)
 		{
-			ApplyProperties();
+			Apply();
 		}
 
 		if (m_PipelineStateCrc == UINT32_MAX)
@@ -395,6 +385,18 @@ namespace Blueberry
 			GfxDevice::CreateBuffer(bufferProperties, m_PerMaterialDataBuffer);
 		}
 		return m_PerMaterialDataBuffer;
+	}
+
+	void Material::Apply()
+	{
+		if (m_Shader.IsValid())
+		{
+			m_Shader->m_Dependencies.emplace(m_ObjectId);
+			m_IsPropertiesDirty = false;
+		}
+		FillData();
+		m_PipelineStateCrc = UINT32_MAX;
+		m_ActiveKeywordsMask = UINT32_MAX;
 	}
 
 	void Material::OnNotify(void* args)
@@ -495,6 +497,7 @@ namespace Blueberry
 			{
 				binding.objectId = texture->GetObjectId();
 				binding.index = texture->Get()->GetIndex();
+				m_PropertiesCrc = UINT32_MAX;
 				return;
 			}
 		}

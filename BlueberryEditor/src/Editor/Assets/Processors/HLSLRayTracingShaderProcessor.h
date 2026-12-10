@@ -22,5 +22,6 @@ namespace Blueberry
 	private:
 		RayTracingShaderData m_RayTracingShaderData;
 		ByteData m_Shader;
+		HashSet<String> m_Dependencies;
 	};
 }

@@ -14,8 +14,6 @@ namespace Blueberry
 		DEFINE_BASE_FIELDS(ShaderImporter, AssetImporter)
 	}
 
-	static long long s_LastFilesWriteTime = 0;
-
 	String ShaderImporter::GetShaderFolder(const Guid& guid)
 	{
 		std::filesystem::path dataPath = Path::GetShaderCachePath();
@@ -28,27 +26,29 @@ namespace Blueberry
 		return StringHelper::ToString(dataPath);
 	}
 
-	long long ShaderImporter::GetLastFilesWriteTime()
+	long long ShaderImporter::GetDependenciesLastWriteTime(const Guid& guid)
 	{
-		if (s_LastFilesWriteTime == 0)
+		String folderPath = GetShaderFolder(guid);
+		List<String> dependencies;
+		if (HLSLShaderProcessor::LoadDependencies(folderPath, dependencies))
 		{
-			String filesPath = "assets/shaders/";
-			for (const auto& entry : std::filesystem::recursive_directory_iterator(filesPath))
+			long long result = 0;
+			for (auto& dependency : dependencies)
 			{
-				std::filesystem::path path = entry;
-				if (path.extension() == ".hlsl")
-				{
-					s_LastFilesWriteTime = std::max(s_LastFilesWriteTime, PathHelper::GetLastWriteTime(path));
-				}
+				result = std::max(result, PathHelper::GetLastWriteTime(dependency));
 			}
+			return result;
 		}
-		return s_LastFilesWriteTime;
+		else
+		{
+			return INT64_MAX;
+		}
 	}
 
 	bool ShaderImporter::IsRequiringReimport() const
 	{
 		Guid guid = GetGuid();
-		if (AssetDB::HasAssetWithGuidInData(guid) && GetLastFilesWriteTime() < PathHelper::GetDirectoryLastWriteTime(GetShaderFolder(guid)))
+		if (AssetDB::HasAssetWithGuidInData(guid) && GetDependenciesLastWriteTime(guid) < PathHelper::GetDirectoryLastWriteTime(GetShaderFolder(guid)))
 		{
 			return false;
 		}
@@ -64,7 +64,7 @@ namespace Blueberry
 
 		if (processor.Compile(path))
 		{
-			processor.SaveVariants(folderPath);
+			processor.Save(folderPath);
 			Shader* shader = GetOrCreateAssetObject<Shader>(1);
 			shader->SetName(GetName());
 			shader->Initialize(processor.GetVariantsData(), processor.GetShaderData());

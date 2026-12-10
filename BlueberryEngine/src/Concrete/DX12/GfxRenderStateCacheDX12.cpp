@@ -69,8 +69,6 @@ namespace Blueberry
 
 	GfxRenderStateDX12 GfxRenderStateCacheDX12::GetRenderState(Material* material, uint64_t passId, VertexLayout* meshLayout, GfxTargetInfoDX12& targetInfo, Topology topology, uint32_t depthBias, float slopeDepthBias, bool isCounterClockwise, bool isSolid)
 	{
-		// TODO textures should be in arrays of their index and material texture properties crc should only trigger resolve instead of GfxBindingStateDX12 every draw
-		// this does not apply to global textures, but maybe can
 		uint64_t keywordMask = static_cast<uint64_t>(Shader::GetActiveKeywordsMask()) | (static_cast<uint64_t>(material->GetActiveKeywordsMask()) << 32);
 		Shader* shader = material->GetShader();
 		ObjectId shaderObjectId = shader->GetObjectId();

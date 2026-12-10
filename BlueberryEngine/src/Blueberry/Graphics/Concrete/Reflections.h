@@ -43,7 +43,7 @@ namespace Blueberry
 	public:
 		static void Initialize();
 		static void Shutdown();
-		static void Draw(Scene* scene, Camera* camera, Rectangle viewport, Vector2Int size, PerCameraData& perCameraData);
+		static void Draw(Scene* scene, Camera* camera, GfxTexture* motionVectorsRenderTarget, Rectangle viewport, Vector2Int size, PerCameraData& perCameraData);
 		static GfxTexture* GetReflectionTexture(const PerCameraData& perCameraData);
 
 	private:

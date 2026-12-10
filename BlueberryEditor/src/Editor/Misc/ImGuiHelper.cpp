@@ -100,6 +100,7 @@ ImVec2 GetPropertyHeight(SerializedProperty* property)
 bool ImGui::Property(SerializedProperty* property, const char* label)
 {
 	ImGui::PushID(static_cast<int>(property->GetId()));
+	ImGui::PushItemFlag(ImGuiItemFlags_LiveEditOnInput, true);
 	if (property->IsOverriden())
 	{
 		ImVec2 screenPos = ImGui::GetCursorScreenPos() - ImVec2(s_PaddingStack.back().Min.x, 0);
@@ -328,6 +329,7 @@ bool ImGui::Property(SerializedProperty* property, const char* label)
 	}
 	s_MixedValue = false;
 	ImGui::PopID();
+	ImGui::PopItemFlag();
 	return result;
 }
 
@@ -631,7 +633,7 @@ bool ImGui::IntEdit(const char* label, int* v)
 	PROPERTY_BEGIN_VALUE()
 
 	bool result = false;
-	if (ImGui::DragInt("##int", v))
+	if (ImGui::DragInt("##int", v, 1.0f, 0, 0, "%d"))
 	{
 		result = true;
 	}
@@ -650,7 +652,7 @@ bool ImGui::UintEdit(const char* label, uint32_t* v)
 	PROPERTY_BEGIN_VALUE()
 
 	bool result = false;
-	if (ImGui::DragScalar("##uint", ImGuiDataType_U32, v))
+	if (ImGui::DragScalar("##uint", ImGuiDataType_U32, v, 1.0f, 0, 0, 0))
 	{
 		result = true;
 	}
@@ -669,7 +671,7 @@ bool ImGui::FloatEdit(const char* label, float* v, float min, float max)
 	PROPERTY_BEGIN_VALUE()
 	
 	bool result = false;
-	if (ImGui::DragFloat("##float", v, 0.02f, min, max))
+	if (ImGui::DragFloat("##float", v, 0.02f, min, max, "%.3f"))
 	{
 		result = true;
 	}

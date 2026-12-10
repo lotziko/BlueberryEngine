@@ -176,6 +176,7 @@ namespace Blueberry
 
 		const List<PropertyData>& GetProperties() const;
 		PropertyData& GetProperty(const String& name);
+		bool HasProperty(const String& name) const;
 		void SetProperties(const List<PropertyData>& properties);
 
 		ShaderOverride GetOverride(size_t id);

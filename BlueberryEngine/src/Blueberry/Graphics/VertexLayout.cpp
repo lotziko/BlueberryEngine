@@ -25,6 +25,13 @@ namespace Blueberry
 		return *this;
 	}
 
+	VertexLayout& VertexLayout::Remove(VertexAttribute type)
+	{
+		m_Elements[static_cast<uint32_t>(type)] = {};
+		m_Crc = UINT32_MAX;
+		return *this;
+	}
+
 	VertexLayout& VertexLayout::Apply()
 	{
 		m_Crc = 0;

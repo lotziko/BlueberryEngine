@@ -1,9 +1,11 @@
 #include "Blueberry\Scene\Scene.h"
 
 #include "Blueberry\Graphics\CullableInterface.h"
+#include "Blueberry\Scene\FrameEndUpdateInterface.h"
 #include "Blueberry\Scene\Entity.h"
 #include "Blueberry\Scene\Components\Transform.h"
 #include "Blueberry\Scene\Components\Component.h"
+#include "Blueberry\Scene\Components\Renderer.h"
 #include "Blueberry\Serialization\Serializer.h"
 #include "Blueberry\Core\Time.h"
 #include "Blueberry\Core\ClassDB.h"
@@ -154,33 +156,6 @@ namespace Blueberry
 	Octree& Scene::GetRendererTree()
 	{
 		return m_RendererTree;
-	}
-
-	void Scene::MarkCullableDirty(ObjectId id, CullableInterface* object)
-	{
-		m_DirtyCullables.insert_or_assign(id, object);
-	}
-
-	bool Scene::FlushDirtyCullables()
-	{
-		size_t frameCount = Time::GetFrameCount();
-		if (frameCount != m_CullingFrame)
-		{
-			if (m_DirtyCullables.size() > 0)
-			{
-				for (auto& pair : m_DirtyCullables)
-				{
-					if (ObjectDB::IsValid(pair.first))
-					{
-						pair.second->OnPreCull();
-					}
-				}
-				m_DirtyCullables.clear();
-			}
-			m_CullingFrame = frameCount;
-			return true;
-		}
-		return false;
 	}
 
 	LightingSettings* Scene::GetLightingSettings() const

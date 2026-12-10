@@ -13,7 +13,7 @@ namespace Blueberry
 	{
 	public:
 		static void BindData(Camera* camera, GfxTexture* target);
-		static void BindData(CameraData& cameraData);
+		static void BindData(const CameraData& cameraData);
 		static void BindData(const Matrix& viewProjection);
 
 	private:

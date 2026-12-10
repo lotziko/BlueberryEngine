@@ -11,7 +11,7 @@ namespace Blueberry
 		ShaderImporter() = default;
 
 		static String GetShaderFolder(const Guid& guid);
-		static long long GetLastFilesWriteTime();
+		static long long GetDependenciesLastWriteTime(const Guid& guid);
 
 	protected:
 		virtual bool IsRequiringReimport() const final;

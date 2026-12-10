@@ -23,6 +23,7 @@
 #include "PostProcessing.h"
 #include "VolumetricFog.h"
 #include "AmbientOcclusion.h"
+#include "MotionVectors.h"
 #include "Reflections.h"
 #include "BakedLighting.h"
 #include "Blueberry\Scene\Components\Camera.h"
@@ -39,6 +40,7 @@ namespace Blueberry
 	static size_t s_ScreenORMTextureId = TO_HASH("_ScreenORMTexture");
 	static size_t s_ScreenBakedGITextureId = TO_HASH("_ScreenBakedGITexture");
 	static size_t s_ScreenDepthStencilTextureId = TO_HASH("_ScreenDepthStencilTexture");
+	static size_t s_ScreenMotionVectorsTextureId = TO_HASH("_ScreenMotionVectorsTexture");
 	static size_t s_ShadowTextureId = TO_HASH("_ShadowTexture");
 	static size_t s_CookieTextureId = TO_HASH("_CookieTexture");
 	static size_t s_ScreenOcclusionTextureId = TO_HASH("_ScreenOcclusionTexture");
@@ -61,6 +63,7 @@ namespace Blueberry
 		AmbientOcclusion::Initialize();
 		RealtimeLights::Initialize();
 		ShadowAtlas::Initialize();
+		MotionVectors::Initialize();
 		Reflections::Initialize();
 		BakedLighting::Initialize();
 	}
@@ -73,6 +76,7 @@ namespace Blueberry
 		AmbientOcclusion::Shutdown();
 		RealtimeLights::Shutdown();
 		ShadowAtlas::Shutdown();
+		MotionVectors::Shutdown();
 		Reflections::Shutdown();
 		BakedLighting::Shutdown();
 		s_PerCameraData.clear();
@@ -89,8 +93,12 @@ namespace Blueberry
 		GfxTexture* gBuffer[4] = {};
 		GfxTexture* depthStencilRenderTarget = nullptr;
 		GfxTexture* occlusionRenderTarget = nullptr;
+		GfxTexture* motionVectorsRenderTarget = nullptr;
 		GfxTexture* postProcessingRenderTarget = nullptr;
 		GfxTexture* resultRenderTarget = nullptr;
+
+		bool hasMotionVectors = GraphicsSettings::GetMotionVectors() && cameraType != CameraType::Preview && cameraType != CameraType::Reflection;
+		bool hasScreenReflections = GraphicsSettings::GetScreenReflections() && cameraType != CameraType::Preview && cameraType != CameraType::Reflection;
 
 		bool isVr = OpenXRRenderer::IsActive() && cameraType == CameraType::VR;
 		TextureDimension textureDimension = isVr ? TextureDimension::Texture2DArray : TextureDimension::Texture2D;
@@ -116,6 +124,10 @@ namespace Blueberry
 		gBuffer[3] = GfxTexturePool::Get(size.x, size.y, viewCount, TextureUsageFlags::RenderTarget, 1, 1, TextureFormat::R11G11B10_Float, textureDimension, WrapMode::Clamp, FilterMode::Bilinear);
 		depthStencilRenderTarget = GfxTexturePool::Get(size.x, size.y, viewCount, TextureUsageFlags::RenderTarget, 1, 1, TextureFormat::D24_UNorm, textureDimension);
 		occlusionRenderTarget = GfxTexturePool::Get(size.x, size.y, viewCount, TextureUsageFlags::UnorderedAccess, 1, 1, TextureFormat::R32_UInt, textureDimension);
+		if (hasMotionVectors)
+		{
+			motionVectorsRenderTarget = GfxTexturePool::Get(size.x, size.y, viewCount, TextureUsageFlags::RenderTarget, 1, 1, TextureFormat::R16G16B16A16_Float, textureDimension, WrapMode::Clamp, FilterMode::Bilinear);
+		}
 		postProcessingRenderTarget = GfxTexturePool::Get(size.x, size.y, viewCount, TextureUsageFlags::RenderTarget | TextureUsageFlags::UnorderedAccess, 1, 1, TextureFormat::R16G16B16A16_Float, textureDimension, WrapMode::Clamp, FilterMode::Bilinear);
 		resultRenderTarget = GfxTexturePool::Get(size.x, size.y, viewCount, TextureUsageFlags::RenderTarget, 1, 1, colorOutput->GetFormat(), textureDimension);
 
@@ -126,7 +138,6 @@ namespace Blueberry
 		BakedLighting::Apply(scene);
 
 		Shader::SetKeyword(s_ProbeVolumesKeywordId, true);
-		bool hasScreenReflections = GraphicsSettings::GetScreenReflections() && cameraType != CameraType::Reflection;
 		Shader::SetKeyword(s_ScreenReflectionsKeywordId, hasScreenReflections);
 		Shader::SetKeyword(s_ReflectionProbesKeywordId, !hasScreenReflections && cameraType != CameraType::Reflection && cameraType != CameraType::Preview);
 
@@ -158,7 +169,7 @@ namespace Blueberry
 		// Lights are binded after shadows finished rendering to have valid shadow matrices
 		RealtimeLights::BindLights(s_Results);
 
-		BB_PROFILE_BEGIN("Deferred");
+		BB_PROFILE_BEGIN("Deferred GBuffer");
 		GfxDevice::SetViewCount(viewCount);
 		GfxDevice::SetRenderTarget(gBuffer, 4, depthStencilRenderTarget);
 		GfxDevice::SetViewport(viewport.x, viewport.y, viewport.width, viewport.height);
@@ -178,21 +189,35 @@ namespace Blueberry
 
 		if (cameraType != CameraType::Preview)
 		{
+			if (hasMotionVectors)
+			{
+				BB_PROFILE_BEGIN("Motion vectors");
+				MotionVectors::Draw(s_Results, depthStencilRenderTarget, motionVectorsRenderTarget);
+				BB_PROFILE_END();
+			}
+
 			if (hasScreenReflections)
 			{
-				Reflections::Draw(scene, camera, viewport, size, perCameraData);
+				BB_PROFILE_BEGIN("Reflections");
+				Reflections::Draw(scene, camera, hasMotionVectors ? motionVectorsRenderTarget : DefaultTextures::GetBlack2D()->Get(), viewport, size, perCameraData);
 				GfxDevice::SetGlobalTexture(s_ReflectionTextureId, Reflections::GetReflectionTexture(perCameraData));
+				BB_PROFILE_END();
 			}
+
+			BB_PROFILE_BEGIN("Volumetric fog");
 			VolumetricFog::CalculateFrustum(s_Results, cameraData, perCameraData);
 			GfxDevice::SetGlobalTexture(s_VolumetricFogTextureId, VolumetricFog::GetFrustumTexture(perCameraData));
+			BB_PROFILE_END();
 		}
 
 		// Ambient Occlusion
+		BB_PROFILE_BEGIN("Ambient occlusion");
 		AmbientOcclusion::Draw(camera, depthStencilRenderTarget, gBuffer[1], occlusionRenderTarget, viewport);
 		GfxDevice::SetGlobalTexture(s_ScreenOcclusionTextureId, occlusionRenderTarget);
+		BB_PROFILE_END();
 
 		// Deferred pass
-		BB_PROFILE_BEGIN("Deferred");
+		BB_PROFILE_BEGIN("Deferred lighting");
 		RealtimeLights::CalculateClusters();
 		GfxDevice::SetRenderTarget(postProcessingRenderTarget);
 		GfxDevice::SetViewport(viewport.x, viewport.y, viewport.width, viewport.height);
@@ -239,6 +264,10 @@ namespace Blueberry
 
 		GfxTexturePool::Release(depthStencilRenderTarget);
 		GfxTexturePool::Release(occlusionRenderTarget);
+		if (hasMotionVectors)
+		{
+			GfxTexturePool::Release(motionVectorsRenderTarget);
+		}
 		GfxTexturePool::Release(postProcessingRenderTarget);
 		GfxTexturePool::Release(resultRenderTarget);
 	}

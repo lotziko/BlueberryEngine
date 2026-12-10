@@ -14,6 +14,7 @@
 #include "Blueberry\Physics\Physics.h"
 #include "Blueberry\Physics\PhysicsShapeCache.h"
 #include "Blueberry\Scene\Scene.h"
+#include "Blueberry\Scene\FrameEndUpdateInterface.h"
 #include "Blueberry\Input\Cursor.h"
 #include "Blueberry\Input\Input.h"
 #include "Blueberry\Audio\Audio.h"
@@ -88,6 +89,7 @@ namespace Blueberry
 		
 		GameViewRenderer::Draw(m_Scene);
 
+		FrameEndUpdateInterface::Flush();
 		Time::EndFrame();
 		Timer::Update();
 		GfxTexturePool::Update();

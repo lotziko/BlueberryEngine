@@ -13,6 +13,7 @@ namespace Blueberry
 		m_MaterialsProperty = m_SerializedObject->FindProperty("m_Materials");
 		m_IsCastingShadowsProperty = m_SerializedObject->FindProperty("m_IsCastingShadows");
 		m_IsBakeableProperty = m_SerializedObject->FindProperty("m_IsBakeable");
+		m_HasMotionVectorsProperty = m_SerializedObject->FindProperty("m_HasMotionVectors");
 	}
 
 	void MeshRendererEditor::OnDrawInspector()
@@ -23,6 +24,7 @@ namespace Blueberry
 		ImGui::Property(&m_MaterialsProperty);
 		ImGui::Property(&m_IsCastingShadowsProperty);
 		ImGui::Property(&m_IsBakeableProperty);
+		ImGui::Property(&m_HasMotionVectorsProperty);
 
 		m_SerializedObject->ApplyModifiedProperties();
 	}

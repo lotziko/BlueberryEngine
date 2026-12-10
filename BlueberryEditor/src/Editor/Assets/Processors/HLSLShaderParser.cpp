@@ -6,9 +6,158 @@
 #include "Editor\Assets\Processors\HLSLShaderProcessor.h"
 
 #include <regex>
+#include <cctype>
 
 namespace Blueberry
 {
+	size_t SkipShaderTrivia(const String& text, size_t offset)
+	{
+		while (offset < text.length())
+		{
+			if (std::isspace(static_cast<unsigned char>(text[offset])))
+			{
+				++offset;
+			}
+			else if (text[offset] == '/' && offset + 1 < text.length() && text[offset + 1] == '/')
+			{
+				offset = text.find('\n', offset + 2);
+				if (offset == String::npos)
+				{
+					return text.length();
+				}
+			}
+			else if (text[offset] == '/' && offset + 1 < text.length() && text[offset + 1] == '*')
+			{
+				size_t end = text.find("*/", offset + 2);
+				if (end == String::npos)
+				{
+					return text.length();
+				}
+				offset = end + 2;
+			}
+			else
+			{
+				break;
+			}
+		}
+		return offset;
+	}
+
+	size_t FindMatchingBrace(const String& text, size_t openBrace)
+	{
+		int depth = 0;
+		for (size_t i = openBrace; i < text.length(); ++i)
+		{
+			if (text[i] == '"' || text[i] == '\'')
+			{
+				const char quote = text[i++];
+				while (i < text.length())
+				{
+					if (text[i] == '\\')
+					{
+						++i;
+					}
+					else if (text[i] == quote)
+					{
+						break;
+					}
+					++i;
+				}
+			}
+			else if (text[i] == '/' && i + 1 < text.length() && text[i + 1] == '/')
+			{
+				i = text.find('\n', i + 2);
+				if (i == String::npos)
+				{
+					return String::npos;
+				}
+			}
+			else if (text[i] == '/' && i + 1 < text.length() && text[i + 1] == '*')
+			{
+				size_t end = text.find("*/", i + 2);
+				if (end == String::npos)
+				{
+					return String::npos;
+				}
+				i = end + 1;
+			}
+			else if (text[i] == '{')
+			{
+				++depth;
+			}
+			else if (text[i] == '}' && --depth == 0)
+			{
+				return i;
+			}
+		}
+		return String::npos;
+	}
+
+	List<String> FindPassBlocks(const String& shaderBlock)
+	{
+		List<String> passBlocks;
+		int braceDepth = 0;
+		for (size_t i = 0; i < shaderBlock.length(); ++i)
+		{
+			if (shaderBlock[i] == '"' || shaderBlock[i] == '\'')
+			{
+				const char quote = shaderBlock[i++];
+				while (i < shaderBlock.length())
+				{
+					if (shaderBlock[i] == '\\')
+					{
+						++i;
+					}
+					else if (shaderBlock[i] == quote)
+					{
+						break;
+					}
+					++i;
+				}
+			}
+			else if (shaderBlock[i] == '/' && i + 1 < shaderBlock.length() && shaderBlock[i + 1] == '/')
+			{
+				i = shaderBlock.find('\n', i + 2);
+				if (i == String::npos)
+				{
+					break;
+				}
+			}
+			else if (shaderBlock[i] == '/' && i + 1 < shaderBlock.length() && shaderBlock[i + 1] == '*')
+			{
+				size_t end = shaderBlock.find("*/", i + 2);
+				if (end == String::npos)
+				{
+					break;
+				}
+				i = end + 1;
+			}
+			else if (shaderBlock[i] == '{')
+			{
+				++braceDepth;
+			}
+			else if (shaderBlock[i] == '}')
+			{
+				--braceDepth;
+			}
+			else if (braceDepth == 0 && i + 4 <= shaderBlock.length() && shaderBlock.compare(i, 4, "Pass") == 0 && (i == 0 || !(std::isalnum(static_cast<unsigned char>(shaderBlock[i - 1])) || shaderBlock[i - 1] == '_')) && (i + 4 == shaderBlock.length() || !(std::isalnum(static_cast<unsigned char>(shaderBlock[i + 4])) || shaderBlock[i + 4] == '_')))
+			{
+				size_t openBrace = SkipShaderTrivia(shaderBlock, i + 4);
+				if (openBrace < shaderBlock.length() && shaderBlock[openBrace] == '{')
+				{
+					size_t closeBrace = FindMatchingBrace(shaderBlock, openBrace);
+					if (closeBrace == String::npos)
+					{
+						break;
+					}
+					passBlocks.push_back(shaderBlock.substr(i, closeBrace - i + 1));
+					i = closeBrace;
+				}
+			}
+		}
+		return passBlocks;
+	}
+
 	bool CheckBrackets(const String& text)
 	{
 		int counter = 0;
@@ -26,7 +175,7 @@ namespace Blueberry
 		return counter == 0;
 	}
 
-	bool ParseBlock(String& text, const String& name, const String& begin, const String& end, String& result)
+	bool ParseBlock(const String& text, const String& name, const String& begin, const String& end, String& result)
 	{
 		// Check brackets
 		if (!CheckBrackets(text))
@@ -410,13 +559,8 @@ namespace Blueberry
 			String includeBlock;
 			ParseBlock(shaderBlock, "", "HLSLINCLUDE", "HLSLEND", includeBlock);
 
-			String passBlock;
-			while (ParseBlock(shaderBlock, "Pass", "{", "}", passBlock))
+			for (const String& passBlock : FindPassBlocks(shaderBlock))
 			{
-				// Replace "Pass" keyword to parse the next one
-				size_t passOffset = shaderBlock.find("Pass", 0);
-				shaderBlock.replace(passOffset, strlen("Pass"), " ");
-
 				ShaderCompilationData::Pass compilationPass = {};
 				PassData passData = {};
 

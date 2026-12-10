@@ -23,6 +23,11 @@ float3 TransformObjectToWorld(float3 positionOS)
 	return mul(OBJECT_TO_WORLD_MATRIX, float4(positionOS, 1.0f)).xyz;
 }
 
+float3 TransformObjectToPreviousWorld(float3 positionOS)
+{
+	return mul(PREVIOUS_OBJECT_TO_WORLD_MATRIX, float4(positionOS, 1.0f)).xyz;
+}
+
 float4 TransformWorldToClip(float3 positionWS)
 {
 	return mul(VIEW_PROJECTION_MATRIX, float4(positionWS, 1.0f));

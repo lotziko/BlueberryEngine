@@ -100,7 +100,7 @@ namespace Blueberry
 			HLSLShaderProcessor processor = {};
 
 			bool needImport = true;
-			if (AssetDB::HasAssetWithGuidInData(guid) && PathHelper::GetLastWriteTime(path) < folderWriteTime && ShaderImporter::GetLastFilesWriteTime() < folderWriteTime && processor.LoadVariants(folderPath))
+			if (AssetDB::HasAssetWithGuidInData(guid) && PathHelper::GetLastWriteTime(path) < folderWriteTime && ShaderImporter::GetDependenciesLastWriteTime(guid) < folderWriteTime && processor.Load(folderPath))
 			{
 				auto objects = AssetDB::LoadAssetObjects(guid, ObjectDB::GetObjectsFromGuid(guid));
 				if (objects.size() == 1 && objects[0].first->IsClassType(Shader::Type))
@@ -116,7 +116,7 @@ namespace Blueberry
 				processor = {};
 				if (processor.Compile(path))
 				{
-					processor.SaveVariants(folderPath);
+					processor.Save(folderPath);
 					shader = Shader::Create(processor.GetVariantsData(), processor.GetShaderData());
 					ObjectDB::AllocateIdToGuid(shader, guid, 1);
 					AssetDB::SaveAssetObjectsToCache(List<Object*> { shader });
@@ -139,7 +139,7 @@ namespace Blueberry
 			HLSLComputeShaderProcessor processor = {};
 
 			bool needImport = true;
-			if (AssetDB::HasAssetWithGuidInData(guid) && PathHelper::GetLastWriteTime(path) < folderWriteTime && ShaderImporter::GetLastFilesWriteTime() < folderWriteTime && processor.LoadKernels(folderPath))
+			if (AssetDB::HasAssetWithGuidInData(guid) && PathHelper::GetLastWriteTime(path) < folderWriteTime && ShaderImporter::GetDependenciesLastWriteTime(guid) < folderWriteTime && processor.Load(folderPath))
 			{
 				auto objects = AssetDB::LoadAssetObjects(guid, ObjectDB::GetObjectsFromGuid(guid));
 				if (objects.size() == 1 && objects[0].first->IsClassType(ComputeShader::Type))
@@ -155,7 +155,7 @@ namespace Blueberry
 				processor = {};
 				if (processor.Compile(path))
 				{
-					processor.SaveKernels(folderPath);
+					processor.Save(folderPath);
 					shader = ComputeShader::Create(processor.GetShaders(), processor.GetComputeShaderData());
 					ObjectDB::AllocateIdToGuid(shader, guid, 1);
 					AssetDB::SaveAssetObjectsToCache(List<Object*> { shader });
@@ -182,7 +182,7 @@ namespace Blueberry
 			HLSLRayTracingShaderProcessor processor = {};
 
 			bool needImport = true;
-			if (AssetDB::HasAssetWithGuidInData(guid) && PathHelper::GetLastWriteTime(path) < folderWriteTime && ShaderImporter::GetLastFilesWriteTime() < folderWriteTime && processor.Load(folderPath))
+			if (AssetDB::HasAssetWithGuidInData(guid) && PathHelper::GetLastWriteTime(path) < folderWriteTime && ShaderImporter::GetDependenciesLastWriteTime(guid) < folderWriteTime && processor.Load(folderPath))
 			{
 				auto objects = AssetDB::LoadAssetObjects(guid, ObjectDB::GetObjectsFromGuid(guid));
 				if (objects.size() == 1 && objects[0].first->IsClassType(RayTracingShader::Type))

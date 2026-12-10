@@ -33,6 +33,7 @@ namespace Blueberry
 		GfxDeviceDX12* m_GfxDevice;
 
 		GfxRayTracingGeometryData m_GeometryData = {};
+		List<uint32_t> m_SubmeshOffsets;
 
 		friend class GfxTopLevelAccelerationStructureDX12;
 	};

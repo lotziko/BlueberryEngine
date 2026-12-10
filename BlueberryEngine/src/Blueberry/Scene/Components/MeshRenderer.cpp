@@ -29,6 +29,11 @@ namespace Blueberry
 			m_IsBoundsDirty = true;
 			m_Bounds = GetBounds();
 			scene->GetRendererTree().Add(this, m_Bounds);
+			if (m_HasMotionVectors)
+			{
+				m_HasMovement = true;
+				FrameEndUpdateInterface::Mark(m_ObjectId, this);
+			}
 			GetTransform()->AddDependency(this);
 		}
 	}
@@ -48,6 +53,12 @@ namespace Blueberry
 		InvalidateBounds();
 	}
 
+	void MeshRenderer::OnFrameEndUpdate()
+	{
+		Renderer::OnFrameEndUpdate();
+		m_HasMovement = false;
+	}
+
 	void MeshRenderer::OnPropertiesChanged()
 	{
 		InvalidateBounds();
@@ -58,7 +69,13 @@ namespace Blueberry
 		if (m_IsActive)
 		{
 			UpdateBounds();
-			GetScene()->GetRendererTree().Update(this, m_Bounds);
+			Scene* scene = GetScene();
+			scene->GetRendererTree().Update(this, m_Bounds);
+			if (m_HasMotionVectors)
+			{
+				m_HasMovement = true;
+				FrameEndUpdateInterface::Mark(m_ObjectId, this);
+			}
 		}
 	}
 
@@ -196,10 +213,6 @@ namespace Blueberry
 	void MeshRenderer::InvalidateBounds()
 	{
 		m_IsBoundsDirty = true;
-		Scene* scene = GetScene();
-		if (scene != nullptr)
-		{
-			scene->MarkCullableDirty(m_ObjectId, this);
-		}
+		CullableInterface::Mark(m_ObjectId, this);
 	}
 }

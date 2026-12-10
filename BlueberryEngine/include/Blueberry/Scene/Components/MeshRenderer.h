@@ -22,6 +22,7 @@ namespace Blueberry
 		virtual void OnDisable() final;
 
 		virtual void OnTransformInvalidate() final;
+		virtual void OnFrameEndUpdate() final;
 		virtual void OnPropertiesChanged() final;
 		virtual void OnPreCull() final;
 

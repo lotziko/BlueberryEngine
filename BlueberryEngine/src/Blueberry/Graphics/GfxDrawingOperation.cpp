@@ -43,7 +43,7 @@ namespace Blueberry
 	{
 	}
 
-	GfxDrawingOperation::GfxDrawingOperation(Mesh* mesh, GfxBuffer* vertexBufferOverride, Material* material, uint32_t indexCount, uint32_t indexOffset, uint32_t vertexCount, uint64_t passId, GfxBuffer* instanceBuffer, uint32_t instanceOffset, uint32_t instanceCount, bool isCounterClockwise, bool isSolid) : GfxDrawingOperation(vertexBufferOverride == nullptr ? mesh->m_VertexBuffer : vertexBufferOverride, mesh->m_IndexBuffer, material, &mesh->m_Layout, indexCount, indexOffset, vertexCount, mesh->m_Topology, passId, instanceBuffer, instanceOffset, instanceCount, isCounterClockwise, isSolid)
+	GfxDrawingOperation::GfxDrawingOperation(Mesh* mesh, GfxBuffer* vertexBufferOverride, VertexLayout* vertexLayoutOverride, Material* material, uint32_t indexCount, uint32_t indexOffset, uint32_t vertexCount, uint64_t passId, GfxBuffer* instanceBuffer, uint32_t instanceOffset, uint32_t instanceCount, bool isCounterClockwise, bool isSolid) : GfxDrawingOperation(vertexBufferOverride == nullptr ? mesh->m_VertexBuffer : vertexBufferOverride, mesh->m_IndexBuffer, material, vertexLayoutOverride == nullptr ? &mesh->m_Layout : vertexLayoutOverride, indexCount, indexOffset, vertexCount, mesh->m_Topology, passId, instanceBuffer, instanceOffset, instanceCount, isCounterClockwise, isSolid)
 	{
 	}
 
@@ -51,7 +51,7 @@ namespace Blueberry
 	{
 	}
 
-	GfxDrawingOperation::GfxDrawingOperation(Mesh* mesh, GfxBuffer* vertexBufferOverride, Material* material, uint64_t passId, GfxBuffer* instanceBuffer, uint32_t instanceOffset, uint32_t instanceCount, bool isCounterClockwise, bool isSolid) : GfxDrawingOperation(vertexBufferOverride == nullptr ? mesh->m_VertexBuffer : vertexBufferOverride, mesh->m_IndexBuffer, material, &mesh->m_Layout, mesh->m_IndexCount, 0, mesh->m_VertexCount, mesh->m_Topology, passId, instanceBuffer, instanceOffset, instanceCount, isCounterClockwise, isSolid)
+	GfxDrawingOperation::GfxDrawingOperation(Mesh* mesh, GfxBuffer* vertexBufferOverride, VertexLayout* vertexLayoutOverride, Material* material, uint64_t passId, GfxBuffer* instanceBuffer, uint32_t instanceOffset, uint32_t instanceCount, bool isCounterClockwise, bool isSolid) : GfxDrawingOperation(vertexBufferOverride == nullptr ? mesh->m_VertexBuffer : vertexBufferOverride, mesh->m_IndexBuffer, material, vertexLayoutOverride == nullptr ? &mesh->m_Layout : vertexLayoutOverride, mesh->m_IndexCount, 0, mesh->m_VertexCount, mesh->m_Topology, passId, instanceBuffer, instanceOffset, instanceCount, isCounterClockwise, isSolid)
 	{
 	}
 

@@ -15,11 +15,18 @@ namespace Blueberry
 		virtual void OnDrawInspector() override;
 
 	private:
+		void GatherProperties();
+
 		static GfxTexture* s_RenderTexture;
 
+		struct MaterialPropertyData
+		{
+			String displayName;
+			SerializedProperty valueProperty;
+		};
+
 		SerializedProperty m_ShaderProperty;
-		SerializedProperty m_TexturesProperty;
-		SerializedProperty m_FloatsProperty;
+		List<MaterialPropertyData> m_MaterialProperties;
 		SerializedProperty m_RenderQueueProperty;
 	};
 }
