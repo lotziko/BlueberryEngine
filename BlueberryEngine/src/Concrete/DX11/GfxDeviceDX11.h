@@ -25,6 +25,8 @@ namespace Blueberry
 	protected:
 		virtual bool InitializeImpl(int width, int height, void* data) final;
 
+		virtual bool IsRaytracingSupportedImpl() final;
+
 		virtual void ClearColorImpl(const Color& color) final;
 		virtual void ClearDepthImpl(float depth) final;
 		virtual void WaitForFrameImpl() final;

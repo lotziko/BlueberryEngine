@@ -177,7 +177,7 @@ namespace Blueberry
 		GfxDevice::ClearDepth(1.0f);
 		DrawingSettings drawingSettings = {};
 		drawingSettings.passId = s_DeferredPassId;
-		drawingSettings.sortingMode = SortingMode::FrontToBack;
+		drawingSettings.sortingMode = SortingMode::Default;
 		drawingSettings.useGI = cameraType != CameraType::Preview;
 		RenderContext::DrawRenderers(s_Results, drawingSettings);
 		GfxDevice::SetGlobalTexture(s_ScreenColorTextureId, gBuffer[0]);
@@ -224,6 +224,18 @@ namespace Blueberry
 		GfxDevice::Draw(GfxDrawingOperation(StandardMeshes::GetFullscreen(), DefaultMaterials::GetDeferred()));
 		GfxDevice::SetRenderTarget(postProcessingRenderTarget, depthStencilRenderTarget);
 		RenderContext::DrawSky(s_Results);
+		BB_PROFILE_END();
+
+		// Transparent pass
+		BB_PROFILE_BEGIN("Transparent");
+		GfxDevice::SetRenderTarget(postProcessingRenderTarget, depthStencilRenderTarget);
+		GfxDevice::SetViewport(viewport.x, viewport.y, viewport.width, viewport.height);
+		drawingSettings = {};
+		drawingSettings.passId = s_ForwardPassId;
+		drawingSettings.sortingMode = SortingMode::FrontToBack;
+		drawingSettings.useGI = cameraType != CameraType::Preview;
+		drawingSettings.isOpaque = false;
+		RenderContext::DrawRenderers(s_Results, drawingSettings);
 		BB_PROFILE_END();
 
 		PostProcessing::Draw(camera, postProcessingRenderTarget, resultRenderTarget, viewport, perCameraData);

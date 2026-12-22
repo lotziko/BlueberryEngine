@@ -17,6 +17,7 @@ namespace Blueberry
 		virtual void AddAdditionalObject(const ObjectId& objectId) final;
 
 		void GatherPrefabs(Scene* scene);
+		void AddHierarchy(Entity* entity);
 		void GatherDependencies(HashSet<Guid>& dependencies);
 		void FinalizeObjects();
 

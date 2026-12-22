@@ -357,6 +357,19 @@ namespace Blueberry
 		return PropertyData();
 	}
 
+	const PropertyData& ShaderData::GetProperty(const String& name) const
+	{
+		for (auto& property : m_Properties)
+		{
+			if (property.GetName() == name)
+			{
+				return property;
+			}
+		}
+		BB_ERROR("Property " << name << " was not found.")
+		return PropertyData();
+	}
+
 	bool ShaderData::HasProperty(const String& name) const
 	{
 		for (auto& property : m_Properties)

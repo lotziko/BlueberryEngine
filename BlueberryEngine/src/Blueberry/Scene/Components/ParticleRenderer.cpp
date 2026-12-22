@@ -4,16 +4,23 @@
 #include "Blueberry\Core\ClassDB.h"
 #include "Blueberry\Core\Time.h"
 #include "Blueberry\Scene\Components\Transform.h"
-#include "Blueberry\Graphics\StandardMeshes.h"
 #include "Blueberry\Graphics\Material.h"
 
 namespace Blueberry
 {
+	DATA_DEFINITION(ParticleFloatValueData)
+	{
+		DEFINE_FIELD(ParticleFloatValueData, m_MinValue, BindingType::Float, FieldOptions())
+		DEFINE_FIELD(ParticleFloatValueData, m_MaxValue, BindingType::Float, FieldOptions())
+		DEFINE_FIELD(ParticleFloatValueData, m_Type, BindingType::Enum, FieldOptions().SetEnumHint("Constant,MinMax"))
+	}
+
 	DATA_DEFINITION(ParticleMainData)
 	{
-		DEFINE_FIELD(ParticleMainData, m_StartLifetime, BindingType::Float, FieldOptions())
-		DEFINE_FIELD(ParticleMainData, m_StartSpeed, BindingType::Float, FieldOptions())
-		DEFINE_FIELD(ParticleMainData, m_StartSize, BindingType::Float, FieldOptions())
+		DEFINE_FIELD(ParticleMainData, m_StartLifetime, BindingType::Data, FieldOptions().SetObjectType(&ParticleFloatValueData::Type))
+		DEFINE_FIELD(ParticleMainData, m_StartSpeed, BindingType::Data, FieldOptions().SetObjectType(&ParticleFloatValueData::Type))
+		DEFINE_FIELD(ParticleMainData, m_StartSize, BindingType::Data, FieldOptions().SetObjectType(&ParticleFloatValueData::Type))
+		DEFINE_FIELD(ParticleMainData, m_StartColor, BindingType::Color, FieldOptions())
 	}
 
 	DATA_DEFINITION(ParticleShapeData)
@@ -42,19 +49,44 @@ namespace Blueberry
 		DEFINE_ADD_COMPONENT_MENU("Rendering/Particle Renderer")
 	}
 
+	ParticleFloatValueData::ParticleFloatValueData(float value)
+	{
+		m_MaxValue = value;
+	}
+
+	ParticleFloatValueData::ParticleFloatValueData(float minValue, float maxValue)
+	{
+		m_MinValue = minValue;
+		m_MaxValue = maxValue;
+	}
+
+	float ParticleFloatValueData::GetValue() const
+	{
+		if (m_Type == ParticleValueType::Constant)
+		{
+			return m_MaxValue;
+		}
+		return Math::GetRandomFloat(m_MinValue, m_MaxValue);
+	}
+
 	float ParticleMainData::GetStartLifetime() const
 	{
-		return m_StartLifetime;
+		return m_StartLifetime.GetValue();
 	}
 
 	float ParticleMainData::GetStartSpeed() const
 	{
-		return m_StartSpeed;
+		return m_StartSpeed.GetValue();
 	}
 
 	float ParticleMainData::GetStartSize() const
 	{
-		return m_StartSize;
+		return m_StartSize.GetValue();
+	}
+
+	const Color& ParticleMainData::GetStartColor() const
+	{
+		return m_StartColor;
 	}
 
 	ParticleShapeType ParticleShapeData::GetShapeType() const
@@ -155,12 +187,12 @@ namespace Blueberry
 	ParticleData ParticleRenderer::GetParticleData(size_t index, const Vector3& viewVector)
 	{
 		Particle& particle = m_Particles[index];
-		return { particle.worldPosition, Matrix::CreateScale(particle.scale) * Matrix::CreateBillboard(particle.worldPosition, particle.worldPosition - viewVector, Vector3::Up) };
+		return { particle.worldPosition, Matrix::CreateScale(particle.scale) * Matrix::CreateBillboard(particle.worldPosition, particle.worldPosition - viewVector, Vector3::Up), particle.color };
 	}
 
 	Mesh* ParticleRenderer::GetMesh() const
 	{
-		return StandardMeshes::GetFullscreen();
+		return nullptr;
 	}
 
 	Material* ParticleRenderer::GetMaterial() const
@@ -242,14 +274,14 @@ namespace Blueberry
 			for (size_t i = 0; i < m_Particles.size();)
 			{
 				auto& particle = m_Particles[i];
+				minPosition = Vector3::Min(minPosition, particle.worldPosition);
+				maxPosition = Vector3::Max(maxPosition, particle.worldPosition);
 				particle.lifetime -= deltaTime;
 				if (particle.lifetime > 0.0f)
 				{
 					particle.position += particle.velocity * deltaTime;
 					//particle.rotation *= particle.angularVelocity;
 					particle.worldPosition = Math::MultiplyPoint(localToWorld, particle.position);
-					minPosition = Vector3::Min(minPosition, particle.worldPosition);
-					maxPosition = Vector3::Max(maxPosition, particle.worldPosition);
 					++i;
 				}
 				else
@@ -272,11 +304,12 @@ namespace Blueberry
 		Particle particle = {};
 		particle.lifetime = m_Main.GetStartLifetime();
 		particle.position = GetRandomPosition(); // TODO on surface vs inside
+		particle.worldPosition = Math::MultiplyPoint(GetLocalToWorldMatrix(), particle.position);
 		particle.scale = Vector3(size, size, size);
 		particle.velocity = Vector3::Forward * m_Main.GetStartSpeed();
 		particle.angularVelocity = Quaternion::Identity;
 		particle.rotation = Quaternion::Identity;
-		particle.color = Color(1, 1, 1, 1);
+		particle.color = m_Main.GetStartColor();
 		m_Particles.push_back(std::move(particle));
 	}
 	

@@ -37,7 +37,7 @@ namespace Blueberry
 		DEFINE_FIELD(Material, m_Integers, BindingType::DataList, FieldOptions().SetObjectType(&IntegerData::Type))
 		DEFINE_FIELD(Material, m_Floats, BindingType::DataList, FieldOptions().SetObjectType(&FloatData::Type))
 		DEFINE_FIELD(Material, m_ActiveKeywords, BindingType::StringList, FieldOptions())
-		DEFINE_FIELD(Material, m_RenderQueue, BindingType::Enum, FieldOptions().SetEnumHint("Opaque,AlphaClip,Transparent"))
+		DEFINE_FIELD(Material, m_RenderingMode, BindingType::Enum, FieldOptions().SetEnumHint("Opaque,AlphaClip,Transparent,Additive"))
 	}
 
 	const String& TextureData::GetName()
@@ -194,15 +194,14 @@ namespace Blueberry
 		return m_ActiveKeywordsMask;
 	}
 
-	RenderQueue Material::GetRenderQueue() const
+	RenderingMode Material::GetRenderingMode() const
 	{
-		return HasKeyword("ALPHACLIP") ? RenderQueue::AlphaClip : RenderQueue::Opaque;
-		//return m_RenderQueue;
+		return m_RenderingMode;
 	}
 
-	void Material::SetRenderQueue(RenderQueue renderQueue)
+	void Material::SetRenderingMode(RenderingMode renderingMode)
 	{
-		m_RenderQueue = renderQueue;
+		m_RenderingMode = renderingMode;
 	}
 
 	bool Material::HasProperty(const String& name)
@@ -513,7 +512,7 @@ namespace Blueberry
 				binding.value = value;
 				if (binding.override != ShaderOverride::None)
 				{
-					m_Overrides[static_cast<int32_t>(binding.override)] = value + 1;
+					SetOverrideValue(binding.override, value + 1);
 					m_PipelineStateCrc = UINT32_MAX;
 				}
 				else
@@ -526,7 +525,7 @@ namespace Blueberry
 		ShaderOverride override = m_Shader->GetOverride(id);
 		if (override != ShaderOverride::None)
 		{
-			m_Overrides[static_cast<int32_t>(override)] = value + 1;
+			SetOverrideValue(override, value + 1);
 			m_PipelineStateCrc = UINT32_MAX;
 		}
 		else
@@ -548,5 +547,17 @@ namespace Blueberry
 			}
 		}
 		m_BindedFloats.push_back({ id, value });
+	}
+
+	void Material::SetOverrideValue(ShaderOverride shaderOverride, int32_t value)
+	{
+		const int32_t mask = static_cast<int32_t>(shaderOverride);
+		for (size_t i = 0; i < 8; ++i)
+		{
+			if ((mask & (1u << i)) != 0)
+			{
+				m_Overrides[i] = value;
+			}
+		}
 	}
 }

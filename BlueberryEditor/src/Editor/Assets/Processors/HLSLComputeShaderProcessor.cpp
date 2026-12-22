@@ -6,35 +6,51 @@
 #include "Blueberry\Graphics\GraphicsAPI.h"
 #include "Blueberry\Tools\StringHelper.h"
 #include "Blueberry\Tools\FileHelper.h"
+#include "Blueberry\Threading\JobSystem.h"
 
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 
 namespace Blueberry
 {
+	static std::mutex s_ShadersMutex = {};
+
 	bool HLSLComputeShaderProcessor::Compile(const String& path)
 	{
 		ComputeShaderCompilationData compilationData = {};
 		if (HLSLComputeShaderParser::Parse(path, m_ComputeShaderData, compilationData))
 		{
-			UniquePtr<HLSLShaderCompiler> compiler;
-			if (GraphicsAPI::GetAPI() == GraphicsAPI::API::DX11)
-			{
-				compiler = MakeUnique<HLSLShaderCompilerFXC>(compilationData.shaderCode);
-			}
-			else
-			{
-				compiler = MakeUnique<HLSLShaderCompilerDXC>(compilationData.shaderCode);
-			}
+			m_Shaders.resize(compilationData.computeEntryPoints.size());
 
-			for (int i = 0; i < compilationData.computeEntryPoints.size(); ++i)
+			bool isValid = true;
+			for (size_t i = 0; i < compilationData.computeEntryPoints.size(); ++i)
 			{
-				ByteData data;
-				if (!compiler->Compile(compilationData.computeEntryPoints[i], HLSLShaderCompilerProfile::Compute, 0, data, m_Dependencies))
+				JobSystem::Execute([&, i]()
 				{
-					return false;
-				}
-				m_Shaders.push_back(std::move(data));
+					SharedPtr<HLSLShaderCompiler> compiler = HLSLShaderCompiler::Get();
+					compiler->SetCode(compilationData.shaderCode);
+
+					ByteData data;
+					HashSet<String> dependencies;
+					if (compiler->Compile(compilationData.computeEntryPoints[i], HLSLShaderCompilerProfile::Compute, 0, data, dependencies))
+					{
+						std::scoped_lock lock(s_ShadersMutex);
+						m_Shaders[i] = std::move(data);
+						m_Dependencies.insert(dependencies.begin(), dependencies.end());
+					}
+					else
+					{
+						std::scoped_lock lock(s_ShadersMutex);
+						isValid = false;
+					}
+					HLSLShaderCompiler::Release(compiler);
+				});
+			}
+			JobSystem::Wait();
+			if (!isValid)
+			{
+				return false;
 			}
 			m_ComputeShaderData.SetKernels(compilationData.dataKernels);
 		}

@@ -42,6 +42,7 @@ namespace Blueberry
 		REGISTER_CLASS(SpriteRenderer);
 		REGISTER_CLASS(MeshRenderer);
 		REGISTER_CLASS(SkinnedMeshRenderer);
+		REGISTER_DATA_CLASS(ParticleFloatValueData);
 		REGISTER_DATA_CLASS(ParticleMainData);
 		REGISTER_DATA_CLASS(ParticleShapeData);
 		REGISTER_DATA_CLASS(ParticleEmissionData);

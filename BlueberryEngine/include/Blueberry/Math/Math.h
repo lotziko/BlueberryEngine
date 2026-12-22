@@ -170,6 +170,16 @@ namespace Blueberry
 		inline Color ToLinear() const { return Color(std::powf(x, 2.2f), std::powf(y, 2.2f), std::powf(z, 2.2f), w); }
 	};
 
+	inline Color operator* (const Color& C1, const Color& C2) noexcept
+	{
+		using namespace DirectX;
+		XMVECTOR c1 = XMLoadFloat4(&C1);
+		XMVECTOR c2 = XMLoadFloat4(&C2);
+		Color R;
+		XMStoreFloat4(&R, XMVectorMultiply(c1, c2));
+		return R;
+	}
+
 	struct AABB : public DirectX::BoundingBox
 	{
 		AABB() noexcept = default;

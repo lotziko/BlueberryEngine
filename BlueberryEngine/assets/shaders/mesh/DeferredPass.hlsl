@@ -1,5 +1,5 @@
-#ifndef MESH_LIT_DEFERRED_PASS_INCLUDED
-#define MESH_LIT_DEFERRED_PASS_INCLUDED
+#ifndef MESH_DEFERRED_PASS_INCLUDED
+#define MESH_DEFERRED_PASS_INCLUDED
 
 struct Attributes
 {
@@ -27,7 +27,7 @@ struct Varyings
 	VERTEX_OUTPUT_VIEW_INDEX
 };
 
-Varyings MeshLitVertex(Attributes input)
+Varyings MeshVertex(Attributes input)
 {
 	Varyings output;
 	SETUP_INSTANCE_ID(input);
@@ -45,7 +45,7 @@ Varyings MeshLitVertex(Attributes input)
 	return output;
 }
 
-GBufferData MeshLitFragment(Varyings input)
+GBufferData MeshFragment(Varyings input)
 {
 	SETUP_INPUT_VIEW_INDEX(input);
 
@@ -53,7 +53,7 @@ GBufferData MeshLitFragment(Varyings input)
 	InitializeSurfaceData(input.texcoord, surfaceData);
 
 #if (ALPHACLIP)
-	clip(surfaceData.alpha - 0.125);
+	clip(surfaceData.alpha - ALPHA_THRESHOLD);
 #endif
 
 	GBufferData gBufferData;

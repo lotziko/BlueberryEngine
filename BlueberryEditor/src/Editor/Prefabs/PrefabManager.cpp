@@ -15,6 +15,7 @@ namespace Blueberry
 	Dictionary<ObjectId, ObjectId> PrefabManager::s_RootToPrefabInstance = {};
 	Dictionary<ObjectId, ObjectId> PrefabManager::s_ObjectToPrefabInstance = {};
 	Dictionary<ObjectId, ObjectId> PrefabManager::s_ObjectToPrefabObject = {};
+	Dictionary<ObjectId, std::pair<FileId, FileId>> PrefabManager::s_FileIdRemapping = {};
 
 	bool PrefabManager::IsPrefabInstanceRoot(Entity* entity)
 	{
@@ -187,11 +188,21 @@ namespace Blueberry
 			return nullptr;
 		}
 		auto it = s_ObjectToPrefabObject.find(object->GetObjectId());
-		if (it != s_ObjectToPrefabInstance.end())
+		if (it != s_ObjectToPrefabObject.end())
 		{
 			return ObjectDB::GetObject(it->second);
 		}
 		return nullptr;
+	}
+
+	std::pair<FileId, FileId> PrefabManager::GetRemapping(Object* object)
+	{
+		auto it = s_FileIdRemapping.find(object->GetObjectId());
+		if (it != s_FileIdRemapping.end())
+		{
+			return it->second;
+		}
+		return std::pair<FileId, FileId>();
 	}
 
 	void PrefabManager::CreatePrefab(const String& path, Entity* entity)
@@ -616,17 +627,31 @@ namespace Blueberry
 		if (childInstance != nullptr && childInstance != instance)
 		{
 			FileId childInstanceFileId = ObjectDB::GetFileIdFromObject(childInstance);
-			FileId entityFileId = ObjectDB::GetFileIdFromObjectId(childInstance->m_InstanceToPrefabMapping[entity->GetObjectId()]);
-			if (entityFileId != 0)
+			auto it = childInstance->m_InstanceToPrefabMapping.find(entity->GetObjectId());
+			if (it != childInstance->m_InstanceToPrefabMapping.end())
 			{
-				ObjectDB::AllocateIdToGuid(entity, guid, entityFileId ^ childInstanceFileId);
+				FileId entityFileId = ObjectDB::GetFileIdFromObjectId(it->second);
+				FileId newEntityFileId = entityFileId ^ childInstanceFileId;
+				if (s_FileIdRemapping.count(it->first) == 0)
+				{
+					FileId originalEntityFileId = ObjectDB::GetFileIdFromObjectId(it->first);
+					s_FileIdRemapping.insert_or_assign(it->first, std::make_pair(originalEntityFileId, newEntityFileId));
+				}
+				ObjectDB::AllocateIdToGuid(it->first, guid, newEntityFileId);
 				for (size_t i = 0; i < entity->GetComponentCount(); ++i)
 				{
 					Component* component = entity->GetComponentAt(i);
-					FileId componentFileId = ObjectDB::GetFileIdFromObject(component);
-					if (componentFileId != 0)
+					it = childInstance->m_InstanceToPrefabMapping.find(component->GetObjectId());
+					if (it != childInstance->m_InstanceToPrefabMapping.end())
 					{
-						ObjectDB::AllocateIdToGuid(component, guid, componentFileId ^ childInstanceFileId);
+						FileId componentFileId = ObjectDB::GetFileIdFromObjectId(it->second);
+						FileId newComponentFileId = componentFileId ^ childInstanceFileId;
+						if (s_FileIdRemapping.count(it->first) == 0)
+						{
+							FileId originalComponentFileId = ObjectDB::GetFileIdFromObjectId(it->first);
+							s_FileIdRemapping.insert_or_assign(it->first, std::make_pair(originalComponentFileId, newComponentFileId));
+						}
+						ObjectDB::AllocateIdToGuid(it->first, guid, newComponentFileId);
 					}
 				}
 			}

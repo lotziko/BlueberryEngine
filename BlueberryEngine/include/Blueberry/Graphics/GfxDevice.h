@@ -29,6 +29,8 @@ namespace Blueberry
 		static bool Initialize(int width, int height, void* data);
 		static void Shutdown();
 
+		static bool IsRaytracingSupported();
+
 		static void ClearColor(const Color& color);
 		static void ClearDepth(float depth);
 		static void WaitForFrame();
@@ -75,6 +77,8 @@ namespace Blueberry
 
 	protected:
 		virtual bool InitializeImpl(int width, int height, void* data) = 0;
+
+		virtual bool IsRaytracingSupportedImpl() = 0;
 
 		virtual void ClearColorImpl(const Color& color) = 0;
 		virtual void ClearDepthImpl(float depth) = 0;

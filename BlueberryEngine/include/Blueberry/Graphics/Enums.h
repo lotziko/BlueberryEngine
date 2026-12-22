@@ -45,11 +45,12 @@ namespace Blueberry
 		CompareDepth
 	};
 
-	enum class RenderQueue
+	enum class RenderingMode
 	{
 		Opaque,
 		AlphaClip,
-		Transparent
+		Transparent,
+		Additive
 	};
 
 	enum class TextureFormat
@@ -136,10 +137,17 @@ namespace Blueberry
 
 	enum class BlendMode
 	{
-		One,
+		None,
 		Zero,
+		One,
+		SrcColor,
+		OneMinusSrcColor,
 		SrcAlpha,
-		OneMinusSrcAlpha
+		OneMinusSrcAlpha,
+		DstColor,
+		OneMinusDstColor,
+		DstAlpha,
+		OneMinusDstAlpha
 	};
 
 	enum class BlendOperation

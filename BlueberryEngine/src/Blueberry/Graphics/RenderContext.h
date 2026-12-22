@@ -68,6 +68,7 @@ namespace Blueberry
 		SortingMode sortingMode;
 		ObjectsFilter objectsFilter;
 		bool useGI;
+		bool isOpaque = true;
 	};
 
 	struct ShadowDrawingSettings

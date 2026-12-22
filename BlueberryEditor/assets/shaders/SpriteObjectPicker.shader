@@ -40,7 +40,7 @@ Shader
 		float4 SpriteObjectPickerFragment(Varyings input) : SV_TARGET
 		{
 			float4 color = SAMPLE_TEXTURE2D(_BaseMap, _BaseMap_Sampler, input.texcoord);
-			clip(color.a - 0.125);
+			clip(color.a - ALPHA_THRESHOLD);
 			return input.color;
 		}
 		HLSLEND

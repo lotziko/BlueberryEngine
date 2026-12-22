@@ -25,6 +25,8 @@ namespace Blueberry
 	protected:
 		virtual bool InitializeImpl(int width, int height, void* data) final;
 
+		virtual bool IsRaytracingSupportedImpl() final;
+
 		virtual void ClearColorImpl(const Color& color) final;
 		virtual void ClearDepthImpl(float depth) final;
 		virtual void WaitForFrameImpl() final;
@@ -148,6 +150,7 @@ namespace Blueberry
 		UINT m_FrameIndex;
 		UINT m_BackbufferIndex;
 
+		bool m_IsRaytracingSupported = false;
 		ComPtr<ID3D12Device5> m_DxrDevice;
 		ComPtr<ID3D12GraphicsCommandList4> m_DxrCommandList;
 		ComPtr<ID3D12RootSignature> m_DxrGlobalRootSignature;

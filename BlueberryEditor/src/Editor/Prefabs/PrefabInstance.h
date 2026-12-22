@@ -101,5 +101,6 @@ namespace Blueberry
 
 		friend class PrefabManager;
 		friend class EditorSerializer;
+		friend class PrefabImporter;
 	};
 }

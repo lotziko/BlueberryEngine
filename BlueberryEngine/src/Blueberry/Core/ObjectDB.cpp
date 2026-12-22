@@ -221,6 +221,11 @@ namespace Blueberry
 	void ObjectDB::AllocateIdToGuid(ObjectId id, const Guid& guid, FileId fileId)
 	{
 		s_ObjectIdToGuid.insert_or_assign(id, std::make_pair(guid, fileId));
+		auto it = s_ObjectIdToFileId.find(id);
+		if (it != s_ObjectIdToFileId.end() && fileId != it->second)
+		{
+			s_GuidToObjectId[guid].erase(it->second);
+		}
 		s_GuidToObjectId[guid].insert_or_assign(fileId, id);
 		s_ObjectIdToFileId.insert_or_assign(id, fileId);
 	}

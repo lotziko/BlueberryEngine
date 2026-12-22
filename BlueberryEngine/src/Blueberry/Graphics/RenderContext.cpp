@@ -46,6 +46,7 @@ namespace Blueberry
 		uint8_t submeshIndex;
 		Material* material;
 		ObjectId materialId;
+		Color color;
 		float distance;
 		uint32_t lightmapChartOffset;
 		GfxBuffer* vertexBufferOverride;
@@ -106,6 +107,11 @@ namespace Blueberry
 		return o1.distance < o2.distance;
 	}
 
+	bool IsOpaque(RenderingMode renderingMode)
+	{
+		return static_cast<int32_t>(renderingMode) <= 1;
+	}
+
 	void FillPerDrawData()
 	{
 		s_PerDrawData.clear();
@@ -121,7 +127,7 @@ namespace Blueberry
 		}
 	}
 
-	void GatherOperations(const CullingResults& results, Object* cullerObject, uint32_t index, SortingMode sortingMode, ObjectsFilter objectsFilter, uint64_t passId)
+	void GatherOperations(const CullingResults& results, Object* cullerObject, uint32_t index, SortingMode sortingMode, ObjectsFilter objectsFilter, bool isOpaque, uint64_t passId)
 	{
 		bool isAll = objectsFilter == ObjectsFilter::All;
 		bool isStatic = objectsFilter == ObjectsFilter::Static;
@@ -198,7 +204,7 @@ namespace Blueberry
 				for (uint32_t i = 0; i < subMeshCount; ++i)
 				{
 					Material* material = GfxDrawingOperation::GetValidMaterial(meshRenderer->GetMaterial(i));
-					if (material != nullptr)
+					if (material != nullptr && IsOpaque(material->GetRenderingMode()) == isOpaque)
 					{
 						DrawingOperation operation = {};
 						operation.matrix = matrix;
@@ -243,7 +249,7 @@ namespace Blueberry
 				for (uint32_t i = 0; i < subMeshCount; ++i)
 				{
 					Material* material = GfxDrawingOperation::GetValidMaterial(skinnedMeshRenderer->GetMaterial(i));
-					if (material != nullptr)
+					if (material != nullptr && IsOpaque(material->GetRenderingMode()) == isOpaque)
 					{
 						DrawingOperation operation = {};
 						operation.matrix = matrix;
@@ -269,12 +275,14 @@ namespace Blueberry
 				Matrix matrix = particleRenderer->GetLocalToWorldMatrix();
 				Matrix normalMatrix = particleRenderer->GetWorldToLocalMatrix();
 				Mesh* mesh = particleRenderer->GetMesh();
+				ObjectId meshId = mesh == nullptr ? INVALID_ID : mesh->GetObjectId();
 				Vector3 scale = transform->GetScale();
 				bool isCounterClockwise = (scale.x * scale.y * scale.z) < 0.0f;
 
 				Material* material = GfxDrawingOperation::GetValidMaterial(particleRenderer->GetMaterial());
-				if (material != nullptr)
+				if (material != nullptr && IsOpaque(material->GetRenderingMode()) == isOpaque)
 				{
+					ObjectId materialId = material->GetObjectId();
 					for (size_t i = 0, n = particleRenderer->GetParticleCount(); i < n; ++i)
 					{
 						ParticleData particleData = particleRenderer->GetParticleData(i, cullerViewVector);
@@ -282,10 +290,11 @@ namespace Blueberry
 						operation.matrix = particleData.matrix;
 						operation.normalMatrix = normalMatrix;
 						operation.mesh = mesh;
-						operation.meshId = mesh->GetObjectId();
+						operation.meshId = meshId;
 						operation.submeshIndex = 255;
 						operation.material = material;
-						operation.materialId = material->GetObjectId();
+						operation.materialId = materialId;
+						operation.color = particleData.color;
 						operation.distance = Vector3::Transform(particleData.worldPosition, cullerViewMatrix).z;
 						operation.isCounterClockwise = isCounterClockwise;
 						operation.isBatched = true;
@@ -662,7 +671,7 @@ namespace Blueberry
 			GfxDevice::CreateBuffer(instanceBufferProperties, s_InstanceBuffer);
 		}
 
-		GatherOperations(results, s_CurrentCuller, s_CurrentCullerIndex, drawingSettings.sortingMode, drawingSettings.objectsFilter, drawingSettings.passId);
+		GatherOperations(results, s_CurrentCuller, s_CurrentCullerIndex, drawingSettings.sortingMode, drawingSettings.objectsFilter, drawingSettings.isOpaque, drawingSettings.passId);
 
 		if (!drawingSettings.useGI)
 		{
@@ -709,7 +718,10 @@ namespace Blueberry
 			}
 			if (operation.isBatched)
 			{
-				MeshBatch::Draw(operation.matrix, operation.normalMatrix, operation.mesh, operation.material, drawingSettings.passId);
+				if (operation.meshId == INVALID_ID)
+				{
+					MeshBatch::DrawBillboard(operation.matrix, operation.normalMatrix, operation.color, operation.material, drawingSettings.passId);
+				}
 			}
 			else
 			{

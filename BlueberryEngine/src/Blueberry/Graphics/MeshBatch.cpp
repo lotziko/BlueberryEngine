@@ -28,6 +28,7 @@ namespace Blueberry
 			.Append(VertexAttribute::Position, 12)
 			.Append(VertexAttribute::Normal, 12)
 			.Append(VertexAttribute::Tangent, 16)
+			.Append(VertexAttribute::Color, 16)
 			.Append(VertexAttribute::Texcoord0, 8)
 			.Apply();
 
@@ -72,7 +73,7 @@ namespace Blueberry
 		delete s_IndexBuffer;
 	}
 
-	void MeshBatch::Draw(const Matrix& transform, const Matrix& normalTransform, Mesh* mesh, Material* material, uint64_t passId)
+	void MeshBatch::Draw(const Matrix& transform, const Matrix& normalTransform, const Color& color, Mesh* mesh, Material* material, uint64_t passId)
 	{
 		uint32_t vertexCount = mesh->GetVertexCount();
 		if (s_VertexCount + vertexCount >= MAX_VERTICES)
@@ -109,7 +110,49 @@ namespace Blueberry
 			Vector4 tangent4 = tangents[i];
 			Vector3 tangent3 = Vector3::Transform(Vector3(tangent4), transform);
 			Vector2 uv = uvs[i];
-			s_Vertices[s_VertexCount++] = { position, normal, Vector4(tangent3.x, tangent3.y, tangent3.z, tangent4.w), uv };
+			s_Vertices[s_VertexCount++] = { position, normal, Vector4(tangent3.x, tangent3.y, tangent3.z, tangent4.w), color, uv };
+		}
+		s_CurrentMaterial = material;
+		s_CurrentPassId = passId;
+	}
+
+	void MeshBatch::DrawBillboard(const Matrix& transform, const Matrix& normalTransform, const Color& color, Material* material, uint64_t passId)
+	{
+		static Vector3 vertices[] = { { -0.125f, -0.125f, 0.0f }, { -0.125f, 0.125f, 0.0f }, { 0.125f, 0.125f, 0.0f }, { 0.125f, -0.125f, 0.0f } };
+		static Vector3 normals[] = { { 0.0f, 0.0f, -1.0f }, { 0.0f, 0.0f, -1.0f }, { 0.0f, 0.0f, -1.0f }, { 0.0f, 0.0f, -1.0f } };
+		static Vector4 tangents[] = { { 1.0f, 0.0f, 0.0f, 1.0f }, { 1.0f, 0.0f, 0.0f, 1.0f }, { 1.0f, 0.0f, 0.0f, 1.0f }, { 1.0f, 0.0f, 0.0f, 1.0f } };
+		static Vector2 uvs[] = { { 0.0f, 1.0f }, { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f } };
+		static uint32_t indices[] = { 0, 1, 2, 2, 3, 0 };
+
+		if (s_VertexCount + 4 >= MAX_VERTICES)
+		{
+			Flush();
+		}
+		if (s_IndexCount + 4 >= MAX_INDICES)
+		{
+			Flush();
+		}
+		if (material != s_CurrentMaterial && s_CurrentMaterial)
+		{
+			Flush();
+		}
+		if (passId != s_CurrentPassId && s_CurrentPassId)
+		{
+			Flush();
+		}
+
+		for (uint32_t i = 0; i < 6; ++i)
+		{
+			s_Indices[s_IndexCount++] = s_VertexCount + indices[i];
+		}
+		for (uint32_t i = 0; i < 4; ++i)
+		{
+			Vector3 position = Vector3::Transform(vertices[i], transform);
+			Vector3 normal = Vector3::TransformNormal(normals[i], normalTransform);
+			Vector4 tangent4 = tangents[i];
+			Vector3 tangent3 = Vector3::Transform(Vector3(tangent4), transform);
+			Vector2 uv = uvs[i];
+			s_Vertices[s_VertexCount++] = { position, normal, Vector4(tangent3.x, tangent3.y, tangent3.z, tangent4.w), color, uv };
 		}
 		s_CurrentMaterial = material;
 		s_CurrentPassId = passId;

@@ -555,7 +555,6 @@ namespace Blueberry
 			ImGui::SetCursorScreenPos(screenPos + ImVec2(0, style.ProjectCellSize - ImGui::GetTextLineHeightWithSpacing()));
 			ImGui::PushItemWidth(style.ProjectCellSize);
 			ImGui::InputText("###rename", buf, 256, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
-			ImGui::SetCursorScreenPos(nextScreenPos);
 
 			if (ImGui::IsItemDeactivated())
 			{

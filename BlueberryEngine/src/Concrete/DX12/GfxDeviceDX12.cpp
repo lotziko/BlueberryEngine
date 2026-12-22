@@ -28,6 +28,11 @@ namespace Blueberry
 		return true;
 	}
 
+	bool GfxDeviceDX12::IsRaytracingSupportedImpl()
+	{
+		return m_IsRaytracingSupported;
+	}
+
 	void GfxDeviceDX12::ClearColorImpl(const Color& color)
 	{
 		if (m_BindedRenderTargets[0] == nullptr)
@@ -677,6 +682,11 @@ namespace Blueberry
 
 	void GfxDeviceDX12::DispatchRaysImpl(RayTracingShader* shader, GfxTopLevelAccelerationStructure* accelerationStructure, uint32_t width, uint32_t height, uint32_t depth)
 	{
+		if (!m_IsRaytracingSupported)
+		{
+			return;
+		}
+
 		const GfxRayTracingRenderStateDX12 renderState = m_RayTracingStateCache.GetRenderState(shader, accelerationStructure);
 
 		auto dxAccelerationStructure = static_cast<GfxTopLevelAccelerationStructureDX12*>(accelerationStructure);
@@ -927,12 +937,26 @@ namespace Blueberry
 			return false;
 		}
 
-		m_Device->QueryInterface(IID_PPV_ARGS(&m_DxrDevice));
+		D3D12_FEATURE_DATA_D3D12_OPTIONS5 options = {};
+		hr = m_Device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &options, sizeof(options));
 
 		if (FAILED(hr))
 		{
-			BB_ERROR(WindowsHelper::GetErrorMessage(hr, "Error getting DXR device."));
+			BB_ERROR(WindowsHelper::GetErrorMessage(hr, "Error getting feature options."));
 			return false;
+		}
+
+		m_IsRaytracingSupported = options.RaytracingTier != D3D12_RAYTRACING_TIER_NOT_SUPPORTED;
+
+		if (m_IsRaytracingSupported)
+		{
+			m_Device->QueryInterface(IID_PPV_ARGS(&m_DxrDevice));
+
+			if (FAILED(hr))
+			{
+				BB_ERROR(WindowsHelper::GetErrorMessage(hr, "Error getting DXR device."));
+				return false;
+			}
 		}
 
 #if DEBUG_LAYER
@@ -1076,12 +1100,15 @@ namespace Blueberry
 			return false;
 		}
 
-		m_CommandList->QueryInterface(IID_PPV_ARGS(&m_DxrCommandList));
-
-		if (FAILED(hr))
+		if (m_IsRaytracingSupported)
 		{
-			BB_ERROR(WindowsHelper::GetErrorMessage(hr, "Error getting DXR command list."));
-			return false;
+			m_CommandList->QueryInterface(IID_PPV_ARGS(&m_DxrCommandList));
+
+			if (FAILED(hr))
+			{
+				BB_ERROR(WindowsHelper::GetErrorMessage(hr, "Error getting DXR command list."));
+				return false;
+			}
 		}
 
 		hr = m_CommandList->Close();
@@ -1297,152 +1324,155 @@ namespace Blueberry
 			}
 		}
 
-		// DXR global root signature
+		if (m_IsRaytracingSupported)
 		{
-			D3D12_DESCRIPTOR_RANGE cbvRange = {};
-			cbvRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_CBV;
-			cbvRange.NumDescriptors = 14;
-			cbvRange.BaseShaderRegister = 0;
-			cbvRange.RegisterSpace = 0;
-			cbvRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
-
-			D3D12_DESCRIPTOR_RANGE srvRange = {};
-			srvRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-			srvRange.NumDescriptors = 16;
-			srvRange.BaseShaderRegister = 0;
-			srvRange.RegisterSpace = 0;
-			srvRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
-
-			D3D12_DESCRIPTOR_RANGE uavRange = {};
-			uavRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
-			uavRange.NumDescriptors = 8;
-			uavRange.BaseShaderRegister = 0;
-			uavRange.RegisterSpace = 0;
-			uavRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
-
-			D3D12_DESCRIPTOR_RANGE samplerRange = {};
-			samplerRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER;
-			samplerRange.NumDescriptors = 16;
-			samplerRange.BaseShaderRegister = 0;
-			samplerRange.RegisterSpace = 0;
-			samplerRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
-
-			D3D12_ROOT_PARAMETER cbvParam = {};
-			cbvParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-			cbvParam.DescriptorTable.NumDescriptorRanges = 1;
-			cbvParam.DescriptorTable.pDescriptorRanges = &cbvRange;
-			cbvParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-
-			D3D12_ROOT_PARAMETER srvParam = {};
-			srvParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-			srvParam.DescriptorTable.NumDescriptorRanges = 1;
-			srvParam.DescriptorTable.pDescriptorRanges = &srvRange;
-			srvParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-
-			D3D12_ROOT_PARAMETER uavParam = {};
-			uavParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-			uavParam.DescriptorTable.NumDescriptorRanges = 1;
-			uavParam.DescriptorTable.pDescriptorRanges = &uavRange;
-			uavParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-
-			D3D12_ROOT_PARAMETER samplerParam = {};
-			samplerParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-			samplerParam.DescriptorTable.NumDescriptorRanges = 1;
-			samplerParam.DescriptorTable.pDescriptorRanges = &samplerRange;
-			samplerParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-
-			D3D12_ROOT_PARAMETER params[] =
+			// DXR global root signature
 			{
-				cbvParam,
-				srvParam,
-				uavParam,
-				samplerParam
-			};
+				D3D12_DESCRIPTOR_RANGE cbvRange = {};
+				cbvRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_CBV;
+				cbvRange.NumDescriptors = 14;
+				cbvRange.BaseShaderRegister = 0;
+				cbvRange.RegisterSpace = 0;
+				cbvRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-			D3D12_ROOT_SIGNATURE_DESC rootSignatureDesc = {};
-			rootSignatureDesc.NumParameters = _countof(params);
-			rootSignatureDesc.pParameters = params;
-			rootSignatureDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_CBV_SRV_UAV_HEAP_DIRECTLY_INDEXED | D3D12_ROOT_SIGNATURE_FLAG_SAMPLER_HEAP_DIRECTLY_INDEXED;
+				D3D12_DESCRIPTOR_RANGE srvRange = {};
+				srvRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+				srvRange.NumDescriptors = 16;
+				srvRange.BaseShaderRegister = 0;
+				srvRange.RegisterSpace = 0;
+				srvRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-			ComPtr<ID3DBlob> signature;
-			ComPtr<ID3DBlob> error;
-			hr = D3D12SerializeRootSignature(&rootSignatureDesc, D3D_ROOT_SIGNATURE_VERSION_1_0, &signature, &error);
+				D3D12_DESCRIPTOR_RANGE uavRange = {};
+				uavRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
+				uavRange.NumDescriptors = 8;
+				uavRange.BaseShaderRegister = 0;
+				uavRange.RegisterSpace = 0;
+				uavRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-			if (FAILED(hr))
-			{
-				BB_ERROR(WindowsHelper::GetErrorMessage(hr, "Error serializing dxr global root signature.") << '\n' << static_cast<const char*>(error->GetBufferPointer()));
-				return false;
+				D3D12_DESCRIPTOR_RANGE samplerRange = {};
+				samplerRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER;
+				samplerRange.NumDescriptors = 16;
+				samplerRange.BaseShaderRegister = 0;
+				samplerRange.RegisterSpace = 0;
+				samplerRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+
+				D3D12_ROOT_PARAMETER cbvParam = {};
+				cbvParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+				cbvParam.DescriptorTable.NumDescriptorRanges = 1;
+				cbvParam.DescriptorTable.pDescriptorRanges = &cbvRange;
+				cbvParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+
+				D3D12_ROOT_PARAMETER srvParam = {};
+				srvParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+				srvParam.DescriptorTable.NumDescriptorRanges = 1;
+				srvParam.DescriptorTable.pDescriptorRanges = &srvRange;
+				srvParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+
+				D3D12_ROOT_PARAMETER uavParam = {};
+				uavParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+				uavParam.DescriptorTable.NumDescriptorRanges = 1;
+				uavParam.DescriptorTable.pDescriptorRanges = &uavRange;
+				uavParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+
+				D3D12_ROOT_PARAMETER samplerParam = {};
+				samplerParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+				samplerParam.DescriptorTable.NumDescriptorRanges = 1;
+				samplerParam.DescriptorTable.pDescriptorRanges = &samplerRange;
+				samplerParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+
+				D3D12_ROOT_PARAMETER params[] =
+				{
+					cbvParam,
+					srvParam,
+					uavParam,
+					samplerParam
+				};
+
+				D3D12_ROOT_SIGNATURE_DESC rootSignatureDesc = {};
+				rootSignatureDesc.NumParameters = _countof(params);
+				rootSignatureDesc.pParameters = params;
+				rootSignatureDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_CBV_SRV_UAV_HEAP_DIRECTLY_INDEXED | D3D12_ROOT_SIGNATURE_FLAG_SAMPLER_HEAP_DIRECTLY_INDEXED;
+
+				ComPtr<ID3DBlob> signature;
+				ComPtr<ID3DBlob> error;
+				hr = D3D12SerializeRootSignature(&rootSignatureDesc, D3D_ROOT_SIGNATURE_VERSION_1_0, &signature, &error);
+
+				if (FAILED(hr))
+				{
+					BB_ERROR(WindowsHelper::GetErrorMessage(hr, "Error serializing dxr global root signature.") << '\n' << static_cast<const char*>(error->GetBufferPointer()));
+					return false;
+				}
+
+				hr = m_Device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&m_DxrGlobalRootSignature));
+
+				if (FAILED(hr))
+				{
+					BB_ERROR(WindowsHelper::GetErrorMessage(hr, "Error creating dxr global root signature."));
+					return false;
+				}
 			}
 
-			hr = m_Device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&m_DxrGlobalRootSignature));
-
-			if (FAILED(hr))
+			// DXR local root signature
 			{
-				BB_ERROR(WindowsHelper::GetErrorMessage(hr, "Error creating dxr global root signature."));
-				return false;
+				D3D12_ROOT_PARAMETER vertexBufferParam = {};
+				vertexBufferParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
+				vertexBufferParam.Descriptor.ShaderRegister = 0;
+				vertexBufferParam.Descriptor.RegisterSpace = 1;
+				vertexBufferParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+
+				D3D12_ROOT_PARAMETER indexBufferParam = {};
+				indexBufferParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
+				indexBufferParam.Descriptor.ShaderRegister = 1;
+				indexBufferParam.Descriptor.RegisterSpace = 1;
+				indexBufferParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+
+				D3D12_ROOT_PARAMETER meshDataCBVParam = {};
+				meshDataCBVParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+				meshDataCBVParam.Constants.ShaderRegister = 0;
+				meshDataCBVParam.Constants.RegisterSpace = 1;
+				meshDataCBVParam.Constants.Num32BitValues = 3;
+				meshDataCBVParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+
+				D3D12_ROOT_PARAMETER materialDataCBVParam = {};
+				materialDataCBVParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+				materialDataCBVParam.Constants.ShaderRegister = 1;
+				materialDataCBVParam.Constants.RegisterSpace = 1;
+				materialDataCBVParam.Constants.Num32BitValues = 16;
+				materialDataCBVParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+
+				D3D12_ROOT_PARAMETER params[] =
+				{
+					vertexBufferParam,
+					indexBufferParam,
+					meshDataCBVParam,
+					materialDataCBVParam
+				};
+
+				D3D12_ROOT_SIGNATURE_DESC rootSignatureDesc = {};
+				rootSignatureDesc.NumParameters = _countof(params);
+				rootSignatureDesc.pParameters = params;
+				rootSignatureDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_LOCAL_ROOT_SIGNATURE;
+
+				ComPtr<ID3DBlob> signature;
+				ComPtr<ID3DBlob> error;
+				hr = D3D12SerializeRootSignature(&rootSignatureDesc, D3D_ROOT_SIGNATURE_VERSION_1_0, &signature, &error);
+
+				if (FAILED(hr))
+				{
+					BB_ERROR(WindowsHelper::GetErrorMessage(hr, "Error serializing dxr local root signature.") << '\n' << static_cast<const char*>(error->GetBufferPointer()));
+					return false;
+				}
+
+				hr = m_Device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&m_DxrLocalRootSignature));
+
+				if (FAILED(hr))
+				{
+					BB_ERROR(WindowsHelper::GetErrorMessage(hr, "Error creating dxr local root signature."));
+					return false;
+				}
 			}
 		}
-
-		// DXR local root signature
-		{
-			D3D12_ROOT_PARAMETER vertexBufferParam = {};
-			vertexBufferParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
-			vertexBufferParam.Descriptor.ShaderRegister = 0;
-			vertexBufferParam.Descriptor.RegisterSpace = 1;
-			vertexBufferParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-
-			D3D12_ROOT_PARAMETER indexBufferParam = {};
-			indexBufferParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
-			indexBufferParam.Descriptor.ShaderRegister = 1;
-			indexBufferParam.Descriptor.RegisterSpace = 1;
-			indexBufferParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-
-			D3D12_ROOT_PARAMETER meshDataCBVParam = {};
-			meshDataCBVParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-			meshDataCBVParam.Constants.ShaderRegister = 0;
-			meshDataCBVParam.Constants.RegisterSpace = 1;
-			meshDataCBVParam.Constants.Num32BitValues = 3;
-			meshDataCBVParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-
-			D3D12_ROOT_PARAMETER materialDataCBVParam = {};
-			materialDataCBVParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-			materialDataCBVParam.Constants.ShaderRegister = 1;
-			materialDataCBVParam.Constants.RegisterSpace = 1;
-			materialDataCBVParam.Constants.Num32BitValues = 16;
-			materialDataCBVParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-
-			D3D12_ROOT_PARAMETER params[] =
-			{
-				vertexBufferParam,
-				indexBufferParam,
-				meshDataCBVParam,
-				materialDataCBVParam
-			};
-
-			D3D12_ROOT_SIGNATURE_DESC rootSignatureDesc = {};
-			rootSignatureDesc.NumParameters = _countof(params);
-			rootSignatureDesc.pParameters = params;
-			rootSignatureDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_LOCAL_ROOT_SIGNATURE;
-
-			ComPtr<ID3DBlob> signature;
-			ComPtr<ID3DBlob> error;
-			hr = D3D12SerializeRootSignature(&rootSignatureDesc, D3D_ROOT_SIGNATURE_VERSION_1_0, &signature, &error);
-
-			if (FAILED(hr))
-			{
-				BB_ERROR(WindowsHelper::GetErrorMessage(hr, "Error serializing dxr local root signature.") << '\n' << static_cast<const char*>(error->GetBufferPointer()));
-				return false;
-			}
-
-			hr = m_Device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&m_DxrLocalRootSignature));
-
-			if (FAILED(hr))
-			{
-				BB_ERROR(WindowsHelper::GetErrorMessage(hr, "Error creating dxr local root signature."));
-				return false;
-			}
-		}
-
+		
 		// Empty descriptors
 		{
 			m_EmptyCbv = m_CbvSrvUavHeap.AllocatePersistent();

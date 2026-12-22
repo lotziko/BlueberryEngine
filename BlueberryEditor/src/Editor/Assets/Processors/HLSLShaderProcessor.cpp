@@ -1,17 +1,20 @@
 #include "HLSLShaderProcessor.h"
 
-#include "Blueberry\Graphics\GraphicsAPI.h"
 #include "Blueberry\Tools\StringHelper.h"
 #include "Blueberry\Tools\FileHelper.h"
+#include "Blueberry\Threading\JobSystem.h"
 
 #include "HLSLShaderParser.h"
 #include "HLSLShaderCompiler.h"
 
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 
 namespace Blueberry
 {
+	static std::mutex s_ShadersMutex = {};
+
 	bool HLSLShaderProcessor::Compile(const String& path)
 	{
 		ShaderCompilationData compilationData = {};
@@ -23,30 +26,43 @@ namespace Blueberry
 				PassData& pass = compilationData.dataPasses[i];
 				size_t vertexVariantCount = std::max(static_cast<int>(pow(2, compilationPass.vertexKeywords.size())), 1);
 				size_t fragmentVariantCount = std::max(static_cast<int>(pow(2, compilationPass.fragmentKeywords.size())), 1);
-				UniquePtr<HLSLShaderCompiler> compiler;
-				if (GraphicsAPI::GetAPI() == GraphicsAPI::API::DX11)
-				{
-					compiler = MakeUnique<HLSLShaderCompilerFXC>(compilationPass.shaderCode);
-				}
-				else
-				{
-					compiler = MakeUnique<HLSLShaderCompilerDXC>(compilationPass.shaderCode);
-				}
-				
+
 				if (!compilationPass.vertexEntryPoint.empty())
 				{
-					compiler->SetKeywords(compilationPass.vertexKeywords);
 					pass.SetVertexOffset(static_cast<uint32_t>(m_VariantsData.vertexShaderIndices.size()));
+					size_t offset = m_VariantsData.vertexShaderIndices.size();
+					m_VariantsData.vertexShaderIndices.resize(offset + vertexVariantCount);
 
-					for (size_t j = 0; j < vertexVariantCount; ++j)
+					bool isValid = true;
+					for (uint32_t j = 0; j < vertexVariantCount; ++j)
 					{
-						ByteData data;
-						if (!compiler->Compile(compilationPass.vertexEntryPoint.c_str(), HLSLShaderCompilerProfile::Vertex, j, data, m_Dependencies))
+						JobSystem::Execute([&, j]()
 						{
-							return false;
-						}
-						m_VariantsData.vertexShaderIndices.push_back(static_cast<uint32_t>(m_VariantsData.shaders.size()));
-						m_VariantsData.shaders.push_back(std::move(data));
+							SharedPtr<HLSLShaderCompiler> compiler = HLSLShaderCompiler::Get();
+							compiler->SetCode(compilationPass.shaderCode);
+							compiler->SetKeywords(compilationPass.vertexKeywords);
+
+							ByteData data;
+							HashSet<String> dependencies;
+							if (compiler->Compile(compilationPass.vertexEntryPoint.c_str(), HLSLShaderCompilerProfile::Vertex, j, data, dependencies))
+							{
+								std::scoped_lock lock(s_ShadersMutex);
+								m_VariantsData.vertexShaderIndices[offset + j] = static_cast<uint32_t>(m_VariantsData.shaders.size());
+								m_VariantsData.shaders.push_back(std::move(data));
+								m_Dependencies.insert(dependencies.begin(), dependencies.end());
+							}
+							else
+							{
+								std::scoped_lock lock(s_ShadersMutex);
+								isValid = false;
+							}
+							HLSLShaderCompiler::Release(compiler);
+						});
+					}
+					JobSystem::Wait();
+					if (!isValid)
+					{
+						return false;
 					}
 				}
 				else
@@ -58,6 +74,8 @@ namespace Blueberry
 				{
 					pass.SetGeometryOffset(static_cast<uint32_t>(m_VariantsData.geometryShaderIndices.size()));
 
+					SharedPtr<HLSLShaderCompiler> compiler = HLSLShaderCompiler::Get();
+					compiler->SetCode(compilationPass.shaderCode);
 					ByteData data;
 					if (!compiler->Compile(compilationPass.geometryEntryPoint.c_str(), HLSLShaderCompilerProfile::Geometry, 0, data, m_Dependencies))
 					{
@@ -65,6 +83,7 @@ namespace Blueberry
 					}
 					m_VariantsData.geometryShaderIndices.push_back(static_cast<uint32_t>(m_VariantsData.shaders.size()));
 					m_VariantsData.shaders.push_back(std::move(data));
+					HLSLShaderCompiler::Release(compiler);
 				}
 				else
 				{
@@ -73,18 +92,40 @@ namespace Blueberry
 
 				if (!compilationPass.fragmentEntryPoint.empty())
 				{
-					compiler->SetKeywords(compilationPass.fragmentKeywords);
 					pass.SetFragmentOffset(static_cast<uint32_t>(m_VariantsData.fragmentShaderIndices.size()));
+					size_t offset = m_VariantsData.fragmentShaderIndices.size();
+					m_VariantsData.fragmentShaderIndices.resize(offset + fragmentVariantCount);
 
-					for (size_t j = 0; j < fragmentVariantCount; ++j)
+					bool isValid = true;
+					for (uint32_t j = 0; j < fragmentVariantCount; ++j)
 					{
-						ByteData data;
-						if (!compiler->Compile(compilationPass.fragmentEntryPoint.c_str(), HLSLShaderCompilerProfile::Fragment, j, data, m_Dependencies))
+						JobSystem::Execute([&, j]()
 						{
-							return false;
-						}
-						m_VariantsData.fragmentShaderIndices.push_back(static_cast<uint32_t>(m_VariantsData.shaders.size()));
-						m_VariantsData.shaders.push_back(std::move(data));
+							SharedPtr<HLSLShaderCompiler> compiler = HLSLShaderCompiler::Get();
+							compiler->SetCode(compilationPass.shaderCode);
+							compiler->SetKeywords(compilationPass.fragmentKeywords);
+
+							ByteData data;
+							HashSet<String> dependencies;
+							if (compiler->Compile(compilationPass.fragmentEntryPoint.c_str(), HLSLShaderCompilerProfile::Fragment, j, data, dependencies))
+							{
+								std::scoped_lock lock(s_ShadersMutex);
+								m_VariantsData.fragmentShaderIndices[offset + j] = static_cast<uint32_t>(m_VariantsData.shaders.size());
+								m_VariantsData.shaders.push_back(std::move(data));
+								m_Dependencies.insert(dependencies.begin(), dependencies.end());
+							}
+							else
+							{
+								std::scoped_lock lock(s_ShadersMutex);
+								isValid = false;
+							}
+							HLSLShaderCompiler::Release(compiler);
+						});
+					}
+					JobSystem::Wait();
+					if (!isValid)
+					{
+						return false;
 					}
 				}
 				else

@@ -174,23 +174,27 @@ namespace Blueberry
 		{
 			ObjectId meshId = m_Mesh->GetObjectId();
 			uint32_t meshUpdateCount = m_Mesh->GetUpdateCount();
-			if (m_MeshId != meshId || m_MeshUpdateCount != meshUpdateCount)
+			uint32_t meshOpaqueMask = 0;
+			for (size_t i = 0; i < m_Materials.size(); ++i)
+			{
+				if (m_Materials[i].IsValid())
+				{
+					if (m_Materials[i]->GetRenderingMode() == RenderingMode::Opaque)
+					{
+						meshOpaqueMask |= 1u << i;
+					}
+				}
+			}
+			if (m_MeshId != meshId || m_MeshUpdateCount != meshUpdateCount || m_MeshOpaqueMask != meshOpaqueMask)
 			{
 				m_AccelerationStructure = nullptr;
 			}
 			if (m_AccelerationStructure == nullptr)
 			{
-				bool opaqueMask[16] = {};
-				for (size_t i = 0; i < m_Materials.size(); ++i)
-				{
-					if (m_Materials[i].IsValid())
-					{
-						opaqueMask[i] = m_Materials[i]->GetRenderQueue() == RenderQueue::Opaque;
-					}
-				}
-				m_AccelerationStructure = GfxBottomLevelAccelerationStructure::Get(m_Mesh.Get(), opaqueMask);
+				m_AccelerationStructure = GfxBottomLevelAccelerationStructure::Get(m_Mesh.Get(), meshOpaqueMask);
 				m_MeshId = meshId;
 				m_MeshUpdateCount = meshUpdateCount;
+				m_MeshOpaqueMask = meshOpaqueMask;
 			}
 		}
 		return m_AccelerationStructure;

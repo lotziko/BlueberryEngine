@@ -301,7 +301,7 @@ void ReflectionsAnyHit(inout Payload payload : SV_RayPayload, in Attributes attr
 {
 	float2 uv = GetUv(GetIndices(), GetBarycentrics(attributes.barycentrics));
 	float4 color = SampleTexture2D(_BaseMap, _BaseMap_Sampler, uv);
-	if (color.a < 0.125)
+	if (color.a < ALPHA_THRESHOLD)
 	{
 		 IgnoreHit();
 	}

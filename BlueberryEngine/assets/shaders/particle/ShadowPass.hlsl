@@ -1,5 +1,5 @@
-#ifndef MESH_LIT_DEPTH_PASS_INCLUDED
-#define MESH_LIT_DEPTH_PASS_INCLUDED
+#ifndef PARTICLE_DEPTH_PASS_INCLUDED
+#define PARTICLE_DEPTH_PASS_INCLUDED
 
 struct Attributes
 {
@@ -18,7 +18,7 @@ struct Varyings
 #endif
 };
 
-Varyings MeshLitVertex(Attributes input)
+Varyings ParticleVertex(Attributes input)
 {
 	SETUP_INSTANCE_ID(input);
 
@@ -30,12 +30,12 @@ Varyings MeshLitVertex(Attributes input)
 	return output;
 }
 
-void MeshLitFragment(Varyings input)
+void ParticleFragment(Varyings input)
 {
 #if (ALPHACLIP)
 	SurfaceData surfaceData;
 	InitializeSurfaceData(input.texcoord, surfaceData);
-	clip(surfaceData.alpha - 0.125);
+	clip(surfaceData.alpha - ALPHA_THRESHOLD);
 #endif		
 }
 

@@ -1,5 +1,5 @@
-#ifndef MESH_LIT_DEPTH_PASS_INCLUDED
-#define MESH_LIT_DEPTH_PASS_INCLUDED
+#ifndef MESH_DEPTH_PASS_INCLUDED
+#define MESH_DEPTH_PASS_INCLUDED
 
 struct Attributes
 {
@@ -20,7 +20,7 @@ struct Varyings
 	VERTEX_OUTPUT_VIEW_INDEX
 };
 
-Varyings MeshLitVertex(Attributes input)
+Varyings MeshVertex(Attributes input)
 {
 	Varyings output;
 	SETUP_INSTANCE_ID(input);
@@ -35,14 +35,14 @@ Varyings MeshLitVertex(Attributes input)
 	return output;
 }
 
-void MeshLitFragment(Varyings input)
+void MeshFragment(Varyings input)
 {
 	SETUP_INPUT_VIEW_INDEX(input);
 
 #if (ALPHACLIP)
 	SurfaceData surfaceData;
 	InitializeSurfaceData(input.texcoord, surfaceData);
-	clip(surfaceData.alpha - 0.125);
+	clip(surfaceData.alpha - ALPHA_THRESHOLD);
 #endif
 }
 

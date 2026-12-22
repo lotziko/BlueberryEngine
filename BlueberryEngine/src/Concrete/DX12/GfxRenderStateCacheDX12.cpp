@@ -46,10 +46,16 @@ namespace Blueberry
 	{
 		switch (blend)
 		{
-		case BlendMode::One: return D3D12_BLEND_ONE;
 		case BlendMode::Zero: return D3D12_BLEND_ZERO;
+		case BlendMode::One: return D3D12_BLEND_ONE;
+		case BlendMode::SrcColor: return D3D12_BLEND_SRC_COLOR;
+		case BlendMode::OneMinusSrcColor: return D3D12_BLEND_INV_SRC_COLOR;
 		case BlendMode::SrcAlpha: return D3D12_BLEND_SRC_ALPHA;
 		case BlendMode::OneMinusSrcAlpha: return D3D12_BLEND_INV_SRC_ALPHA;
+		case BlendMode::DstColor: return D3D12_BLEND_DEST_COLOR;
+		case BlendMode::OneMinusDstColor: return D3D12_BLEND_INV_DEST_COLOR;
+		case BlendMode::DstAlpha: return D3D12_BLEND_DEST_ALPHA;
+		case BlendMode::OneMinusDstAlpha: return D3D12_BLEND_INV_DEST_ALPHA;
 		default: return D3D12_BLEND_ONE;
 		}
 	}

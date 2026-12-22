@@ -17,6 +17,29 @@ namespace Blueberry
 		Box
 	};
 
+	enum class ParticleValueType
+	{
+		Constant,
+		MinMax,
+	};
+
+	class BB_API ParticleFloatValueData : public Data
+	{
+		DATA_DECLARATION(ParticleFloatValueData)
+
+		ParticleFloatValueData() = default;
+		ParticleFloatValueData(float value);
+		ParticleFloatValueData(float minValue, float maxValue);
+
+	public:
+		float GetValue() const;
+
+	private:
+		float m_MinValue = 0.0f;
+		float m_MaxValue = 0.0f;
+		ParticleValueType m_Type = ParticleValueType::Constant;
+	};
+
 	class BB_API ParticleMainData : public Data
 	{
 		DATA_DECLARATION(ParticleMainData)
@@ -25,11 +48,13 @@ namespace Blueberry
 		float GetStartLifetime() const;
 		float GetStartSpeed() const;
 		float GetStartSize() const;
+		const Color& GetStartColor() const;
 
 	private:
-		float m_StartLifetime = 5.0f;
-		float m_StartSpeed = 1.0f;
-		float m_StartSize = 1.0f;
+		ParticleFloatValueData m_StartLifetime = ParticleFloatValueData(5.0f);
+		ParticleFloatValueData m_StartSpeed = ParticleFloatValueData(5.0f);
+		ParticleFloatValueData m_StartSize = ParticleFloatValueData(1.0f);
+		Color m_StartColor = Color(1, 1, 1, 1);
 	};
 
 	class BB_API ParticleShapeData : public Data
@@ -76,6 +101,7 @@ namespace Blueberry
 	{
 		Vector3 worldPosition;
 		Matrix matrix;
+		Color color;
 	};
 
 	class BB_API ParticleRenderer : public Renderer, public TransformDependencyInterface, public CullableInterface

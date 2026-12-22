@@ -26,9 +26,9 @@ namespace Blueberry
 
 	void EngineLayer::Initialize()
 	{
+		JobSystem::Initialize();
 		DefaultRenderer::Initialize();
 		Input::Initialize();
-		JobSystem::Initialize();
 		DefaultShaders::Initialize();
 		StandardMeshes::Initialize();
 		Skinning::Initialize();

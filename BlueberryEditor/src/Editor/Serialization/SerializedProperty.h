@@ -50,6 +50,9 @@ namespace Blueberry
 		template<typename T>
 		T GetEnum();
 
+		template<typename T>
+		void SetEnum(T value);
+
 		const String& GetString();
 		void SetString(const String& value);
 
@@ -98,6 +101,12 @@ namespace Blueberry
 	template<typename T>
 	inline T SerializedProperty::GetEnum()
 	{
-		return static_cast<T>(std::get<int>(Get()->values[0]));
+		return static_cast<T>(std::get<int32_t>(Get()->values[0]));
+	}
+
+	template<typename T>
+	inline void SerializedProperty::SetEnum(T value)
+	{
+		SetInt(static_cast<int32_t>(value));
 	}
 }

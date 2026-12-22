@@ -64,5 +64,6 @@ namespace Blueberry
 		GfxBottomLevelAccelerationStructure* m_AccelerationStructure = nullptr;
 		uint32_t m_MeshId = 0;
 		uint32_t m_MeshUpdateCount = 0;
+		uint32_t m_MeshOpaqueMask = 0;
 	};
 }

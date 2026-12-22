@@ -4,6 +4,8 @@
 #define PI 3.14159265358979323846
 #define INV_PI 1.0 / PI
 
+#define ALPHA_THRESHOLD 0.125
+
 float3 NormalTSToNormalWS(float3 normalTS, float3 normalWS, float3 tangentWS, float3 bitangentWS)
 {
 	float3 normal;

@@ -28,7 +28,8 @@ namespace Blueberry
 		}
 
 		m_ShaderProperty = m_SerializedObject->FindProperty("m_Shader");
-		m_RenderQueueProperty = m_SerializedObject->FindProperty("m_RenderQueue");
+		m_ActiveKeywordsProperty = m_SerializedObject->FindProperty("m_ActiveKeywords");
+		m_RenderingModeProperty = m_SerializedObject->FindProperty("m_RenderingMode");
 		GatherProperties();
 	}
 
@@ -47,10 +48,38 @@ namespace Blueberry
 
 		for (auto& materialProperty : m_MaterialProperties)
 		{
-			ImGui::Property(&materialProperty.valueProperty, materialProperty.displayName.c_str());
+			if (materialProperty.isVisible)
+			{
+				ImGui::Property(&materialProperty.valueProperty, materialProperty.displayName.c_str());
+			}
 		}
 
-		ImGui::Property(&m_RenderQueueProperty, "Render Queue");
+		if (ImGui::Property(&m_RenderingModeProperty, "Rendering Mode"))
+		{
+			RenderingMode renderingMode = m_RenderingModeProperty.GetEnum<RenderingMode>();
+			SerializedProperty srcBlendModeProperty;
+			SerializedProperty dstBlendModeProperty;
+			if (GetProperty("_SrcBlendMode", srcBlendModeProperty) && GetProperty("_DstBlendMode", dstBlendModeProperty))
+			{
+				switch (renderingMode)
+				{
+				case RenderingMode::Opaque:
+				case RenderingMode::AlphaClip:
+					srcBlendModeProperty.SetEnum(BlendMode::One);
+					dstBlendModeProperty.SetEnum(BlendMode::Zero);
+					break;
+				case RenderingMode::Transparent:
+					srcBlendModeProperty.SetEnum(BlendMode::SrcAlpha);
+					dstBlendModeProperty.SetEnum(BlendMode::OneMinusSrcAlpha);
+					break;
+				case RenderingMode::Additive:
+					srcBlendModeProperty.SetEnum(BlendMode::SrcAlpha);
+					dstBlendModeProperty.SetEnum(BlendMode::One);
+					break;
+				}
+			}
+			SetKeyword("ALPHACLIP", renderingMode == RenderingMode::AlphaClip);
+		}
 
 		m_SerializedObject->ApplyModifiedProperties();
 
@@ -135,7 +164,7 @@ namespace Blueberry
 			auto& name = nameProperty.GetString();
 			if (data.HasProperty(name))
 			{
-				m_MaterialProperties.push_back({ StringHelper::ToDisplayName(name), textureProperty.FindProperty("m_Texture") });
+				m_MaterialProperties.push_back({ name, StringHelper::ToDisplayName(name), true, textureProperty.FindProperty("m_Texture") });
 			}
 		}
 
@@ -147,7 +176,7 @@ namespace Blueberry
 			auto& name = nameProperty.GetString();
 			if (data.HasProperty(name))
 			{
-				m_MaterialProperties.push_back({ StringHelper::ToDisplayName(name), floatProperty.FindProperty("m_Value")});
+				m_MaterialProperties.push_back({ name, StringHelper::ToDisplayName(name), true, floatProperty.FindProperty("m_Value")});
 			}
 		}
 
@@ -159,7 +188,55 @@ namespace Blueberry
 			auto& name = nameProperty.GetString();
 			if (data.HasProperty(name))
 			{
-				m_MaterialProperties.push_back({ StringHelper::ToDisplayName(name), integerProperty.FindProperty("m_Value") });
+				m_MaterialProperties.push_back({ name, StringHelper::ToDisplayName(name), data.GetProperty(name).GetShaderOverride() == ShaderOverride::None, integerProperty.FindProperty("m_Value") });
+			}
+		}
+	}
+
+	bool MaterialEditor::GetProperty(const String& name, SerializedProperty& valueProperty)
+	{
+		for (auto& materialProperty : m_MaterialProperties)
+		{
+			if (materialProperty.name == name)
+			{
+				valueProperty = materialProperty.valueProperty;
+				return true;
+			}
+		}
+		return false;
+	}
+
+	void MaterialEditor::SetKeyword(const String& name, bool enabled)
+	{
+		if (enabled)
+		{
+			bool hasKeyword = false;
+			for (size_t i = 0; i < m_ActiveKeywordsProperty.GetListSize(); ++i)
+			{
+				SerializedProperty keywordProperty = m_ActiveKeywordsProperty.GetListElement(i);
+				if (keywordProperty.GetString() == name)
+				{
+					hasKeyword = true;
+					break;
+				}
+			}
+			if (!hasKeyword)
+			{
+				size_t index = m_ActiveKeywordsProperty.GetListSize();
+				m_ActiveKeywordsProperty.InsertListElement(index);
+				m_ActiveKeywordsProperty.GetListElement(index).SetString(name);
+			}
+		}
+		else
+		{
+			for (size_t i = 0; i < m_ActiveKeywordsProperty.GetListSize(); ++i)
+			{
+				SerializedProperty keywordProperty = m_ActiveKeywordsProperty.GetListElement(i);
+				if (keywordProperty.GetString() == name)
+				{
+					m_ActiveKeywordsProperty.DeleteListElement(i);
+					break;
+				}
 			}
 		}
 	}

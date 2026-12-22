@@ -22,8 +22,12 @@ namespace Blueberry
 	public:
 		BB_OVERRIDE_NEW_DELETE
 
+		virtual void SetCode(const String& code) = 0;
 		virtual void SetKeywords(const List<String>& keywords) = 0;
 		virtual bool Compile(const String& entryPoint, HLSLShaderCompilerProfile model, uint32_t variant, ByteData& result, HashSet<String>& dependencies) = 0;
+	
+		static SharedPtr<HLSLShaderCompiler> Get();
+		static void Release(const SharedPtr<HLSLShaderCompiler>& compiler);
 	};
 
 	struct HLSLShaderProcessorInclude : public ID3DInclude
@@ -39,8 +43,7 @@ namespace Blueberry
 	class HLSLShaderCompilerFXC : public HLSLShaderCompiler
 	{
 	public:
-		HLSLShaderCompilerFXC(const String& code);
-
+		virtual void SetCode(const String& code) override;
 		virtual void SetKeywords(const List<String>& keywords) override;
 		virtual bool Compile(const String& entryPoint, HLSLShaderCompilerProfile profile, uint32_t variant, ByteData& result, HashSet<String>& dependencies) override;
 
@@ -66,8 +69,7 @@ namespace Blueberry
 	class HLSLShaderCompilerDXC : public HLSLShaderCompiler
 	{
 	public:
-		HLSLShaderCompilerDXC(const String& code);
-
+		virtual void SetCode(const String& code) override;
 		virtual void SetKeywords(const List<String>& keywords) override;
 		virtual bool Compile(const String& entryPoint, HLSLShaderCompilerProfile profile, uint32_t variant, ByteData& result, HashSet<String>& dependencies) override;
 		bool Compile(const String& rayGenerationEntryPoint, const List<String>& anyHitEntryPoints, const List<String>& closestHitEntryPoints, const List<String>& missEntryPoints, ByteData& result, HashSet<String>& dependencies);

@@ -19,7 +19,8 @@ namespace Blueberry
 			RayTracingShaderCompilationData compilationData = {};
 			if (HLSLRayTracingShaderParser::Parse(path, m_RayTracingShaderData, compilationData))
 			{
-				HLSLShaderCompilerDXC compiler(compilationData.shaderCode);
+				HLSLShaderCompilerDXC compiler = {};
+				compiler.SetCode(compilationData.shaderCode);
 				if (compiler.Compile(compilationData.rayGenerationEntryPoint, compilationData.anyHitEntryPoints, compilationData.closestHitEntryPoints, compilationData.missEntryPoints, m_Shader, m_Dependencies))
 				{
 					return true;

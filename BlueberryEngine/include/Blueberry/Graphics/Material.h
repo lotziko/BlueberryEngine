@@ -90,8 +90,8 @@ namespace Blueberry
 		void SetKeyword(const String& keyword, bool enabled);
 		uint32_t GetActiveKeywordsMask();
 
-		RenderQueue GetRenderQueue() const;
-		void SetRenderQueue(RenderQueue renderQueue);
+		RenderingMode GetRenderingMode() const;
+		void SetRenderingMode(RenderingMode renderingMode);
 
 		bool HasProperty(const String& name);
 
@@ -125,6 +125,7 @@ namespace Blueberry
 		void ApplyTextureBinding(size_t id, Texture* texture);
 		void ApplyIntegerBinding(size_t id, int32_t value);
 		void ApplyFloatBinding(size_t id, float value);
+		void SetOverrideValue(ShaderOverride shaderOverride, int32_t value);
 
 	private:
 		ObjectPtr<Shader> m_Shader;
@@ -132,7 +133,7 @@ namespace Blueberry
 		List<IntegerData> m_Integers;
 		List<FloatData> m_Floats;
 		List<String> m_ActiveKeywords;
-		RenderQueue m_RenderQueue = RenderQueue::Opaque;
+		RenderingMode m_RenderingMode = RenderingMode::Opaque;
 		Array<int32_t, 8> m_Overrides;
 
 		struct TextureBinding

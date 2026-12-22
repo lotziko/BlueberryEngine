@@ -37,6 +37,11 @@ namespace Blueberry
 		}
 	}
 
+	bool GfxDevice::IsRaytracingSupported()
+	{
+		return s_Instance->IsRaytracingSupportedImpl();
+	}
+
 	void GfxDevice::ClearColor(const Color& color)
 	{
 		s_Instance->ClearColorImpl(color);

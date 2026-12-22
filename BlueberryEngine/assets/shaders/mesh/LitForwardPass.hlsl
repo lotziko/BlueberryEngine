@@ -27,7 +27,7 @@ struct Varyings
 	VERTEX_OUTPUT_VIEW_INDEX
 };
 
-Varyings MeshLitVertex(Attributes input)
+Varyings MeshVertex(Attributes input)
 {
 	Varyings output;
 	SETUP_INSTANCE_ID(input);
@@ -62,13 +62,17 @@ void InitializeInputData(Varyings input, float3 normalTS, out InputData outInput
 #endif
 }
 
-float4 MeshLitFragment(Varyings input) : SV_TARGET
+float4 MeshFragment(Varyings input) : SV_TARGET
 {
 	SETUP_INPUT_VIEW_INDEX(input);
 
 	SurfaceData surfaceData;
 	InitializeSurfaceData(input.texcoord, surfaceData);
 	surfaceData.roughness = AdjustRoughnessByGeometricNormal(surfaceData.roughness, input.normalWS);
+
+#if (ALPHACLIP)
+	clip(surfaceData.alpha - ALPHA_THRESHOLD);
+#endif
 
 	InputData inputData;
 	InitializeInputData(input, surfaceData.normalTS, inputData);

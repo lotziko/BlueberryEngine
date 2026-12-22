@@ -22,6 +22,7 @@ namespace Blueberry
 		static PrefabInstance* CreateInstance(PrefabInstance* source);
 		static PrefabInstance* CloneInstance(PrefabInstance* source);
 		static Object* GetCorrespondingPrefabObject(Object* object);
+		static std::pair<FileId, FileId> GetRemapping(Object* object);
 
 		static void CreatePrefab(const String& path, Entity* entity);
 		static void UnpackPrefabInstance(Entity* entity);
@@ -44,6 +45,7 @@ namespace Blueberry
 		static Dictionary<ObjectId, ObjectId> s_RootToPrefabInstance;
 		static Dictionary<ObjectId, ObjectId> s_ObjectToPrefabInstance;
 		static Dictionary<ObjectId, ObjectId> s_ObjectToPrefabObject;
+		static Dictionary<ObjectId, std::pair<FileId, FileId>> s_FileIdRemapping;
 
 		friend class PrefabInstance;
 	};

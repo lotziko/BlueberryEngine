@@ -1,13 +1,39 @@
 #include "HLSLShaderCompiler.h"
 
+#include "Blueberry\Graphics\GraphicsAPI.h"
 #include "Blueberry\Tools\StringHelper.h"
 #include "Concrete\Windows\DxcHelper.h"
 
 #include <filesystem>
 #include <fstream>
+#include <concurrent_queue.h>
 
 namespace Blueberry
 {
+	static concurrency::concurrent_queue<SharedPtr<HLSLShaderCompiler>> s_Compilers;
+
+	SharedPtr<HLSLShaderCompiler> HLSLShaderCompiler::Get()
+	{
+		SharedPtr<HLSLShaderCompiler> compiler;
+		if (s_Compilers.empty() || !s_Compilers.try_pop(compiler))
+		{
+			if (GraphicsAPI::GetAPI() == GraphicsAPI::API::DX11)
+			{
+				compiler = MakeShared<HLSLShaderCompilerFXC>();
+			}
+			else
+			{
+				compiler = MakeShared<HLSLShaderCompilerDXC>();
+			}
+		}
+		return compiler;
+	}
+
+	void HLSLShaderCompiler::Release(const SharedPtr<HLSLShaderCompiler>& compiler)
+	{
+		s_Compilers.push(std::move(compiler));
+	}
+
 	HLSLShaderProcessorInclude::HLSLShaderProcessorInclude(HashSet<String>& dependencies) : dependencies(dependencies)
 	{
 	}
@@ -46,7 +72,7 @@ namespace Blueberry
 		return S_OK;
 	}
 
-	HLSLShaderCompilerFXC::HLSLShaderCompilerFXC(const String& code)
+	void HLSLShaderCompilerFXC::SetCode(const String& code)
 	{
 		m_Code = code;
 	}
@@ -178,7 +204,7 @@ namespace Blueberry
 		return 1;
 	}
 
-	HLSLShaderCompilerDXC::HLSLShaderCompilerDXC(const String& code)
+	void HLSLShaderCompilerDXC::SetCode(const String& code)
 	{
 		m_Code = code;
 	}
@@ -313,7 +339,7 @@ namespace Blueberry
 		codeBuffer.Size = m_Code.size();
 		codeBuffer.Encoding = CP_UTF8;
 		ComPtr<IDxcCompilerArgs> compilerArgs;
-		HRESULT hr = DxcHelper::GetUtils()->BuildArguments(renameArg.c_str(), nullptr, targetProfile, args.data(), args.size(), nullptr, 0, &compilerArgs);
+		HRESULT hr = DxcHelper::GetUtils()->BuildArguments(renameArg.c_str(), nullptr, targetProfile, args.data(), static_cast<UINT32>(args.size()), nullptr, 0, &compilerArgs);
 		hr = DxcHelper::GetCompiler()->Compile(&codeBuffer, compilerArgs->GetArguments(), compilerArgs->GetCount(), &includeHandler, IID_PPV_ARGS(&operationResult));
 		operationResult->GetStatus(&hr);
 

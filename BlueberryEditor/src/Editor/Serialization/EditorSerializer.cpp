@@ -216,6 +216,41 @@ namespace Blueberry
 		}
 	}
 
+	void EditorSerializer::AddHierarchy(Entity* entity)
+	{
+		if (!entity->IsDefaultState())
+		{
+			return;
+		}
+		FileId entityId = ObjectDB::GetFileIdFromObject(entity);
+		if (entityId != 0)
+		{
+			auto remapping = PrefabManager::GetRemapping(entity);
+			if (remapping.first != 0)
+			{
+				entityId = remapping.first;
+			}
+			AddObject(entity, entityId);
+			for (auto& component : entity->GetComponents())
+			{
+				FileId componentId = ObjectDB::GetFileIdFromObject(component.Get());
+				if (componentId != 0)
+				{
+					remapping = PrefabManager::GetRemapping(component.Get());
+					if (remapping.first != 0)
+					{
+						componentId = remapping.first;
+					}
+					AddObject(component.Get(), componentId);
+				}
+			}
+			for (auto& child : entity->GetTransform()->GetChildren())
+			{
+				AddHierarchy(child->GetEntity());
+			}
+		}
+	}
+
 	void EditorSerializer::GatherDependencies(HashSet<Guid>& dependencies)
 	{
 		for (auto& tree : m_Trees)

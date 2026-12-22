@@ -13,7 +13,8 @@ namespace Blueberry
 	public:
 		static bool Initialize();
 		static void Shutdown();
-		static void Draw(const Matrix& transform, const Matrix& normalTransform, Mesh* mesh, Material* material, uint64_t passId);
+		static void Draw(const Matrix& transform, const Matrix& normalTransform, const Color& color, Mesh* mesh, Material* material, uint64_t passId);
+		static void DrawBillboard(const Matrix& transform, const Matrix& normalTransform, const Color& color, Material* material, uint64_t passId);
 		static void Flush();
 
 	private:
@@ -22,6 +23,7 @@ namespace Blueberry
 			Vector3 position;
 			Vector3 normal;
 			Vector4 tangent;
+			Color color;
 			Vector2 uv;
 		};
 

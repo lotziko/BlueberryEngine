@@ -189,6 +189,10 @@ namespace Blueberry
 
 	void Reflections::Initialize()
 	{
+		if (!GfxDevice::IsRaytracingSupported())
+		{
+			return;
+		}
 		s_ReflectionsRayTracingShader = static_cast<RayTracingShader*>(AssetLoader::Load("assets/shaders/Reflections.raytrace"));
 		s_ReblurComputeShaders[0] = static_cast<ComputeShader*>(AssetLoader::Load("assets/shaders/nrd/REBLUR_ClassifyTiles.compute"));
 		s_ReblurComputeShaders[1] = static_cast<ComputeShader*>(AssetLoader::Load("assets/shaders/nrd/REBLUR_HitDistReconstruction.compute"));
@@ -223,18 +227,19 @@ namespace Blueberry
 
 	void Reflections::Shutdown()
 	{
-		delete s_ReflectionsCameraBuffer;
-		if (s_AccelerationStructure != nullptr)
+		if (!GfxDevice::IsRaytracingSupported())
 		{
-			delete s_AccelerationStructure;
+			return;
 		}
+		delete s_ReflectionsCameraBuffer;
+		delete s_AccelerationStructure;
 	}
 
 	void Reflections::Draw(Scene* scene, Camera* camera, GfxTexture* motionVectorsRenderTarget, Rectangle viewport, Vector2Int size, PerCameraData& perCameraData)
 	{
 		PerCameraReflectionsData& reflectionsData = perCameraData.m_ReflectionsData;
 
-		if (s_AccelerationStructure == nullptr)
+		if (!GfxDevice::IsRaytracingSupported())
 		{
 			if (reflectionsData.output == nullptr)
 			{

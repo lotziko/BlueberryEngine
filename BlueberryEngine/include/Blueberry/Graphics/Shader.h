@@ -26,16 +26,26 @@ namespace Blueberry
 
 	enum class ShaderOverride
 	{
-		None = -1,
-		CullMode,
-		SrcBlendColor,
-		SrcBlendAlpha,
-		DstBlendColor,
-		DstBlendAlpha,
-		BlendOperation,
-		ZTest,
-		ZWrite
+		None = 0,
+		CullMode = 1,
+		SrcBlendColor = 2,
+		SrcBlendAlpha = 4,
+		DstBlendColor = 8,
+		DstBlendAlpha = 16,
+		BlendOperation = 32,
+		ZTest = 64,
+		ZWrite = 128
 	};
+
+	inline ShaderOverride operator|(ShaderOverride lhs, ShaderOverride rhs)
+	{
+		return static_cast<ShaderOverride>(static_cast<int32_t>(lhs) | static_cast<int32_t>(rhs));
+	}
+
+	inline ShaderOverride operator&(ShaderOverride lhs, ShaderOverride rhs)
+	{
+		return static_cast<ShaderOverride>(static_cast<int32_t>(lhs) & static_cast<int32_t>(rhs));
+	}
 
 	class BB_API PropertyData : public Data
 	{
@@ -176,6 +186,7 @@ namespace Blueberry
 
 		const List<PropertyData>& GetProperties() const;
 		PropertyData& GetProperty(const String& name);
+		const PropertyData& GetProperty(const String& name) const;
 		bool HasProperty(const String& name) const;
 		void SetProperties(const List<PropertyData>& properties);
 

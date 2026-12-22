@@ -16,17 +16,22 @@ namespace Blueberry
 
 	private:
 		void GatherProperties();
+		bool GetProperty(const String& name, SerializedProperty& valueProperty);
+		void SetKeyword(const String& name, bool enabled);
 
 		static GfxTexture* s_RenderTexture;
 
 		struct MaterialPropertyData
 		{
+			String name;
 			String displayName;
+			bool isVisible;
 			SerializedProperty valueProperty;
 		};
 
 		SerializedProperty m_ShaderProperty;
 		List<MaterialPropertyData> m_MaterialProperties;
-		SerializedProperty m_RenderQueueProperty;
+		SerializedProperty m_ActiveKeywordsProperty;
+		SerializedProperty m_RenderingModeProperty;
 	};
 }

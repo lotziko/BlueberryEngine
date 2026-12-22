@@ -42,7 +42,7 @@ Shader
 		float4 IconObjectPickerFragment(Varyings input) : SV_TARGET
 		{
 			float4 color = SAMPLE_TEXTURE2D(_BaseMap, _BaseMap_Sampler, input.texcoord);
-			clip(color.a - 0.125);
+			clip(color.a - ALPHA_THRESHOLD);
 			return float4(_ObjectId.r, _ObjectId.g, 0, 1);
 		}
 		HLSLEND

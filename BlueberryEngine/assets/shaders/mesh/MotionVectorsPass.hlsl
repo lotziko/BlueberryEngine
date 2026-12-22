@@ -1,5 +1,5 @@
-#ifndef MESH_LIT_MOTION_VECTORS_PASS_INCLUDED
-#define MESH_LIT_MOTION_VECTORS_PASS_INCLUDED
+#ifndef MESH_MOTION_VECTORS_PASS_INCLUDED
+#define MESH_MOTION_VECTORS_PASS_INCLUDED
 
 struct Attributes
 {
@@ -24,7 +24,7 @@ struct Varyings
 	VERTEX_OUTPUT_VIEW_INDEX
 };
 
-Varyings MeshLitVertex(Attributes input)
+Varyings MeshVertex(Attributes input)
 {
 	Varyings output;
 	SETUP_INSTANCE_ID(input);
@@ -48,14 +48,14 @@ Varyings MeshLitVertex(Attributes input)
 	return output;
 }
 
-float3 MeshLitFragment(Varyings input) : SV_Target
+float3 MeshFragment(Varyings input) : SV_Target
 {
 	SETUP_INPUT_VIEW_INDEX(input);
 
 #if (ALPHACLIP)
 	SurfaceData surfaceData;
 	InitializeSurfaceData(input.texcoord, surfaceData);
-	clip(surfaceData.alpha - 0.125);
+	clip(surfaceData.alpha - ALPHA_THRESHOLD);
 #endif
 
 	float4 positionCS = mul(VIEW_PROJECTION_MATRIX, float4(input.positionWS, 1.0f));
