@@ -738,11 +738,6 @@ namespace Blueberry
 		m_DxrCommandList->SetComputeRootSignature(m_ComputeRootSignature.Get());
 	}
 
-	Matrix GfxDeviceDX12::GetGPUMatrixImpl(const Matrix& matrix) const
-	{
-		return matrix;
-	}
-
 	ID3D12Device* GfxDeviceDX12::GetDevice()
 	{
 		return m_Device.Get();

@@ -329,7 +329,7 @@ float3 CalculatePBR(SurfaceData surfaceData, InputData inputData)
 	indirectSpecularTerm += screenSpecular;
 #endif
 
-	surfaceData.occlusion *= saturate(LOAD_TEXTURE2D_X(_ScreenOcclusionTexture, inputData.normalizedScreenSpaceUV * CAMERA_SIZE_INV_SIZE.xy).r / 255.0);
+	surfaceData.occlusion *= SAMPLE_TEXTURE2D_X(_ScreenOcclusionTexture, _ScreenOcclusionTexture_Sampler, inputData.renderTargetUV).r;
 	indirectDiffuseTerm *= (1.0 - indirectSpecularTerm);
 
 	return ((directDiffuseTerm + indirectDiffuseTerm * surfaceData.occlusion) * albedo + directSpecularTerm + indirectSpecularTerm * surfaceData.occlusion);

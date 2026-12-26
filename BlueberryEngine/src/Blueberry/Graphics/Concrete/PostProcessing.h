@@ -24,7 +24,7 @@ namespace Blueberry
 		static ComputeShader* s_ResolveMSAABloomShader;
 		static Material* s_BloomMaterial;
 		static Material* s_PostProcessingMaterial;
-		static Material* s_FxaaMaterial;
+		static Material* s_FXAAMaterial;
 		static GfxBuffer* s_ResolveMSAABloomData;
 		static GfxBuffer* s_PostProcessingData;
 		static GfxBuffer* s_BloomData;

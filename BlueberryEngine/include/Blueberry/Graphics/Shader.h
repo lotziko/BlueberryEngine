@@ -185,8 +185,8 @@ namespace Blueberry
 		void SetPasses(const List<PassData>& passes);
 
 		const List<PropertyData>& GetProperties() const;
-		PropertyData& GetProperty(const String& name);
-		const PropertyData& GetProperty(const String& name) const;
+		PropertyData* GetProperty(const String& name);
+		const PropertyData* GetProperty(const String& name) const;
 		bool HasProperty(const String& name) const;
 		void SetProperties(const List<PropertyData>& properties);
 

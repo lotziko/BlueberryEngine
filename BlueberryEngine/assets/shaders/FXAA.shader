@@ -7,8 +7,8 @@ Shader
 		Cull None
 
 		HLSLBEGIN
-		#pragma vertex FxaaVertex
-		#pragma fragment FxaaFragment
+		#pragma vertex FXAAVertex
+		#pragma fragment FXAAFragment
 
 		#include "Core.hlsl"
 
@@ -31,7 +31,7 @@ Shader
 
 		TEXTURE2D(_SourceTexture);	SAMPLER(_SourceTexture_Sampler);
 
-		Varyings FxaaVertex(Attributes input)
+		Varyings FXAAVertex(Attributes input)
 		{
 			Varyings output;
 			output.positionCS = float4(input.positionOS, 1.0f);
@@ -39,7 +39,7 @@ Shader
 			return output;
 		}
 
-		float4 FxaaFragment(Varyings input) : SV_TARGET
+		float4 FXAAFragment(Varyings input) : SV_TARGET
 		{
 			FxaaTex sourceTex;
 			sourceTex.smpl = _SourceTexture_Sampler;

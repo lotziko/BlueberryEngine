@@ -421,6 +421,19 @@ namespace Blueberry
 		return false;
 	}
 
+	void SetShaderOverride(const std::string& name, ShaderOverride override, ShaderData& shaderData)
+	{
+		PropertyData* property = shaderData.GetProperty(String(name));
+		if (property != nullptr)
+		{
+			property->SetShaderOverride(override);
+		}
+		else
+		{
+			BB_ERROR("Property " << name << " was not found.");
+		}
+	}
+
 	void ParseRenderingParameters(const String& passBlock, PassData& passData, ShaderData& shaderData)
 	{
 		std::smatch match;
@@ -438,7 +451,7 @@ namespace Blueberry
 			passData.SetCullMode(ParseCullMode(name));
 			if (ParseParameterOverride(name))
 			{
-				shaderData.GetProperty(String(name)).SetShaderOverride(ShaderOverride::CullMode);
+				SetShaderOverride(name, ShaderOverride::CullMode, shaderData);
 			}
 		}
 		
@@ -451,20 +464,20 @@ namespace Blueberry
 			passData.SetBlendSrc(ParseBlendMode(names[0]), ParseBlendMode(names[2]));
 			if (ParseParameterOverride(names[0]))
 			{
-				shaderData.GetProperty(String(names[0])).SetShaderOverride(ShaderOverride::SrcBlendColor);
+				SetShaderOverride(names[0], ShaderOverride::SrcBlendColor, shaderData);
 			}
 			if (ParseParameterOverride(names[2]))
 			{
-				shaderData.GetProperty(String(names[2])).SetShaderOverride(ShaderOverride::DstBlendColor);
+				SetShaderOverride(names[2], ShaderOverride::DstBlendColor, shaderData);
 			}
 			passData.SetBlendDst(ParseBlendMode(names[1]), ParseBlendMode(names[3]));
 			if (ParseParameterOverride(names[1]))
 			{
-				shaderData.GetProperty(String(names[1])).SetShaderOverride(ShaderOverride::SrcBlendAlpha);
+				SetShaderOverride(names[1], ShaderOverride::SrcBlendAlpha, shaderData);
 			}
 			if (ParseParameterOverride(names[3]))
 			{
-				shaderData.GetProperty(String(names[3])).SetShaderOverride(ShaderOverride::DstBlendAlpha);
+				SetShaderOverride(names[3], ShaderOverride::DstBlendAlpha, shaderData);
 			}
 		}
 		else if (std::regex_search(passBlock, match, blendShortRegex))
@@ -473,12 +486,12 @@ namespace Blueberry
 			passData.SetBlendSrc(ParseBlendMode(names[0]));
 			if (ParseParameterOverride(names[0]))
 			{
-				shaderData.GetProperty(String(names[0])).SetShaderOverride(ShaderOverride::SrcBlendColor | ShaderOverride::SrcBlendAlpha);
+				SetShaderOverride(names[0], ShaderOverride::SrcBlendColor | ShaderOverride::SrcBlendAlpha, shaderData);
 			}
 			passData.SetBlendDst(ParseBlendMode(names[1]));
 			if (ParseParameterOverride(names[1]))
 			{
-				shaderData.GetProperty(String(names[1])).SetShaderOverride(ShaderOverride::DstBlendColor | ShaderOverride::DstBlendAlpha);
+				SetShaderOverride(names[1], ShaderOverride::DstBlendColor | ShaderOverride::DstBlendAlpha, shaderData);
 			}
 		}
 
@@ -489,7 +502,7 @@ namespace Blueberry
 			passData.SetBlendOperation(ParseBlendOperation(name));
 			if (ParseParameterOverride(name))
 			{
-				shaderData.GetProperty(String(name)).SetShaderOverride(ShaderOverride::BlendOperation);
+				SetShaderOverride(name, ShaderOverride::BlendOperation, shaderData);
 			}
 		}
 
@@ -500,7 +513,7 @@ namespace Blueberry
 			passData.SetZTest(ParseZTest(name));
 			if (ParseParameterOverride(name))
 			{
-				shaderData.GetProperty(String(name)).SetShaderOverride(ShaderOverride::ZTest);
+				SetShaderOverride(name, ShaderOverride::ZTest, shaderData);
 			}
 		}
 
@@ -511,7 +524,7 @@ namespace Blueberry
 			passData.SetZWrite(ParseZWrite(name));
 			if (ParseParameterOverride(name))
 			{
-				shaderData.GetProperty(String(name)).SetShaderOverride(ShaderOverride::ZWrite);
+				SetShaderOverride(name, ShaderOverride::ZWrite, shaderData);
 			}
 		}
 	}

@@ -188,7 +188,7 @@ namespace Blueberry
 			auto& name = nameProperty.GetString();
 			if (data.HasProperty(name))
 			{
-				m_MaterialProperties.push_back({ name, StringHelper::ToDisplayName(name), data.GetProperty(name).GetShaderOverride() == ShaderOverride::None, integerProperty.FindProperty("m_Value") });
+				m_MaterialProperties.push_back({ name, StringHelper::ToDisplayName(name), data.GetProperty(name)->GetShaderOverride() == ShaderOverride::None, integerProperty.FindProperty("m_Value") });
 			}
 		}
 	}

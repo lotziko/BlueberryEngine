@@ -212,8 +212,8 @@ namespace Blueberry
 
 		// Ambient Occlusion
 		BB_PROFILE_BEGIN("Ambient occlusion");
-		AmbientOcclusion::Draw(camera, depthStencilRenderTarget, gBuffer[1], occlusionRenderTarget, viewport);
-		GfxDevice::SetGlobalTexture(s_ScreenOcclusionTextureId, occlusionRenderTarget);
+		AmbientOcclusion::Draw(camera, depthStencilRenderTarget, gBuffer[1], motionVectorsRenderTarget, viewport, size, perCameraData);
+		GfxDevice::SetGlobalTexture(s_ScreenOcclusionTextureId, AmbientOcclusion::GetAmbientOcclusionTexture(perCameraData));
 		BB_PROFILE_END();
 
 		// Deferred pass

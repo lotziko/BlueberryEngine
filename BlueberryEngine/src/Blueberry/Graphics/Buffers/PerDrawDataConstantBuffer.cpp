@@ -23,7 +23,7 @@ namespace Blueberry
 			GfxDevice::CreateBuffer(constantBufferProperties, s_ConstantBuffer);
 		}
 
-		const Matrix& modelMatrix = GfxDevice::GetGPUMatrix(localToWorldMatrix);
+		const Matrix& modelMatrix = localToWorldMatrix;
 
 		PerDrawData constants =
 		{

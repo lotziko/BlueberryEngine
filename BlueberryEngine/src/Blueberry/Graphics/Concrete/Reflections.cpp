@@ -235,7 +235,7 @@ namespace Blueberry
 		delete s_AccelerationStructure;
 	}
 
-	void Reflections::Draw(Scene* scene, Camera* camera, GfxTexture* motionVectorsRenderTarget, Rectangle viewport, Vector2Int size, PerCameraData& perCameraData)
+	void Reflections::Draw(Scene* scene, Camera* camera, GfxTexture* motionVectors, const Rectangle& viewport, const Vector2Int& size, PerCameraData& perCameraData)
 	{
 		PerCameraReflectionsData& reflectionsData = perCameraData.m_ReflectionsData;
 
@@ -351,8 +351,8 @@ namespace Blueberry
 		Matrix previousRelativeWorldToView = previousRelativeViewToWorld.Invert();
 
 		ReflectionsCameraData cameraData = {};
-		cameraData.projectionMatrix = GfxDevice::GetGPUMatrix(camera->GetProjectionMatrix());
-		cameraData.inverseViewProjectionMatrix = GfxDevice::GetGPUMatrix(camera->GetInverseViewProjectionMatrix());
+		cameraData.projectionMatrix = camera->GetProjectionMatrix();
+		cameraData.inverseViewProjectionMatrix = camera->GetInverseViewProjectionMatrix();
 		cameraData.cameraPositionWS = camera->GetTransform()->GetPosition();
 		cameraData.frameIndex = frameIndex;
 		cameraData.viewportSize = Vector2Uint(viewport.width, viewport.height);
@@ -387,11 +387,11 @@ namespace Blueberry
 		s_ReflectionsLightBuffer->SetData(reinterpret_cast<char*>(&lightData), sizeof(ReflectionsLightData));
 
 		ReblurSharedData reblurData = {};
-		reblurData.worldToClip = GfxDevice::GetGPUMatrix(worldToView * projection);
-		reblurData.viewToClip = GfxDevice::GetGPUMatrix(projection);
-		reblurData.viewToWorld = GfxDevice::GetGPUMatrix(viewToWorld);
-		reblurData.worldToViewPrev = GfxDevice::GetGPUMatrix(previousRelativeWorldToView);
-		reblurData.worldToClipPrev = GfxDevice::GetGPUMatrix(previousRelativeWorldToView * reflectionsData.previousProjection);
+		reblurData.worldToClip = worldToView * projection;
+		reblurData.viewToClip = projection;
+		reblurData.viewToWorld = viewToWorld;
+		reblurData.worldToViewPrev = previousRelativeWorldToView;
+		reblurData.worldToClipPrev = previousRelativeWorldToView * reflectionsData.previousProjection;
 		reblurData.worldPrevToWorld = Matrix::Identity;
 		reblurData.rotatorPre = MakeRotator(static_cast<float>(sequence - std::floor(sequence)) * 1.57079632679f);
 		reblurData.rotator = MakeRotator(blurAngle);
@@ -519,7 +519,7 @@ namespace Blueberry
 		GfxDevice::SetGlobalTexture(s_ReblurInTilesId, tiles);
 		GfxDevice::SetGlobalTexture(s_ReblurInNormalRoughnessId, normalRoughness);
 		GfxDevice::SetGlobalTexture(s_ReblurInViewZId, viewZ);
-		GfxDevice::SetGlobalTexture(s_ReblurInMvId, motionVectorsRenderTarget);
+		GfxDevice::SetGlobalTexture(s_ReblurInMvId, motionVectors);
 		GfxDevice::SetGlobalTexture(s_ReblurInSpecId, filteredRadiance);
 		GfxDevice::SetGlobalTexture(s_ReblurInSpecHitDistForTrackingId, trackingDistance);
 		GfxDevice::SetGlobalTexture(s_ReblurInDisocclusionThresholdMixId, viewZ);

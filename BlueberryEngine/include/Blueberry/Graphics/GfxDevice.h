@@ -71,8 +71,6 @@ namespace Blueberry
 		static void Dispatch(ComputeShader* shader, uint32_t kernelIndex, uint32_t threadGroupsX, uint32_t threadGroupsY, uint32_t threadGroupsZ);
 		static void DispatchRays(RayTracingShader* shader, GfxTopLevelAccelerationStructure* accelerationStructure, uint32_t width, uint32_t height, uint32_t depth);
 
-		static Matrix GetGPUMatrix(const Matrix& matrix);
-
 		static GfxDevice* GetInstance();
 
 	protected:
@@ -115,8 +113,6 @@ namespace Blueberry
 
 		virtual void DispatchImpl(ComputeShader* shader, uint32_t kernelIndex, uint32_t threadGroupsX, uint32_t threadGroupsY, uint32_t threadGroupsZ) = 0;
 		virtual void DispatchRaysImpl(RayTracingShader* shader, GfxTopLevelAccelerationStructure* accelerationStructure, uint32_t width, uint32_t height, uint32_t depth) = 0;
-		
-		virtual Matrix GetGPUMatrixImpl(const Matrix& matrix) const = 0;
 
 	private:
 		static GfxDevice* s_Instance;

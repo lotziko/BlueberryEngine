@@ -562,11 +562,6 @@ namespace Blueberry
 	{
 	}
 
-	Matrix GfxDeviceDX11::GetGPUMatrixImpl(const Matrix& matrix) const
-	{
-		return matrix;
-	}
-
 	ID3D11Device* GfxDeviceDX11::GetDevice()
 	{
 		return m_Device.Get();

@@ -62,8 +62,6 @@ namespace Blueberry
 
 		virtual void DispatchImpl(ComputeShader* shader, uint32_t kernelIndex, uint32_t threadGroupsX, uint32_t threadGroupsY, uint32_t threadGroupsZ) final;
 		virtual void DispatchRaysImpl(RayTracingShader* shader, GfxTopLevelAccelerationStructure* accelerationStructure, uint32_t width, uint32_t height, uint32_t depth) final;
-		
-		virtual Matrix GetGPUMatrixImpl(const Matrix& matrix) const final;
 
 	public:
 		ID3D11Device* GetDevice();

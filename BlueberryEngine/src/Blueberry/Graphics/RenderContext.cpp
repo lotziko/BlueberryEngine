@@ -119,9 +119,9 @@ namespace Blueberry
 		{
 			auto& operation = s_DrawingOperations[i];
 			PerDrawData perDrawData = {};
-			perDrawData.modelMatrix = GfxDevice::GetGPUMatrix(operation.matrix);
-			perDrawData.previousModelMatrix = GfxDevice::GetGPUMatrix(operation.previousMatrix);
-			perDrawData.normalMatrix = GfxDevice::GetGPUMatrix(operation.normalMatrix);
+			perDrawData.modelMatrix = operation.matrix;
+			perDrawData.previousModelMatrix = operation.previousMatrix;
+			perDrawData.normalMatrix = operation.normalMatrix;
 			perDrawData.lightmapChartOffset = Vector4(static_cast<float>(operation.lightmapChartOffset), 0.0f, 0.0f, 0.0f);
 			s_PerDrawData.push_back(std::move(perDrawData));
 		}

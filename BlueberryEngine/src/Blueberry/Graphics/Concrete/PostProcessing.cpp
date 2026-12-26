@@ -21,7 +21,7 @@ namespace Blueberry
 	ComputeShader* PostProcessing::s_ResolveMSAABloomShader = nullptr;
 	Material* PostProcessing::s_BloomMaterial = nullptr;
 	Material* PostProcessing::s_PostProcessingMaterial = nullptr;
-	Material* PostProcessing::s_FxaaMaterial = nullptr;
+	Material* PostProcessing::s_FXAAMaterial = nullptr;
 	GfxBuffer* PostProcessing::s_ResolveMSAABloomData = nullptr;
 	GfxBuffer* PostProcessing::s_PostProcessingData = nullptr;
 	GfxBuffer* PostProcessing::s_BloomData = nullptr;
@@ -66,7 +66,7 @@ namespace Blueberry
 		s_ResolveMSAABloomShader = static_cast<ComputeShader*>(AssetLoader::Load("assets/shaders/ResolveMSAABloom.compute"));
 		s_BloomMaterial = Material::Create(static_cast<Shader*>(AssetLoader::Load("assets/shaders/Bloom.shader")));
 		s_PostProcessingMaterial = Material::Create(static_cast<Shader*>(AssetLoader::Load("assets/shaders/PostProcessing.shader")));
-		s_FxaaMaterial = Material::Create(static_cast<Shader*>(AssetLoader::Load("assets/shaders/Fxaa.shader")));
+		s_FXAAMaterial = Material::Create(static_cast<Shader*>(AssetLoader::Load("assets/shaders/FXAA.shader")));
 
 		BufferProperties postProcessingBufferProperties = {};
 		postProcessingBufferProperties.elementCount = 1;
@@ -104,7 +104,7 @@ namespace Blueberry
 		Object::Destroy(s_ResolveMSAABloomShader);
 		Object::Destroy(s_BloomMaterial);
 		Object::Destroy(s_PostProcessingMaterial);
-		Object::Destroy(s_FxaaMaterial);
+		Object::Destroy(s_FXAAMaterial);
 		delete s_PostProcessingData;
 		delete s_ResolveMSAABloomData;
 		delete s_BloomData;
@@ -146,7 +146,7 @@ namespace Blueberry
 			{
 				GfxDevice::SetRenderTarget(output);
 				GfxDevice::SetGlobalTexture(s_SourceTextureId, tonemapping);
-				GfxDevice::Draw(GfxDrawingOperation(StandardMeshes::GetFullscreen(), s_FxaaMaterial, 0));
+				GfxDevice::Draw(GfxDrawingOperation(StandardMeshes::GetFullscreen(), s_FXAAMaterial, 0));
 			}
 			GfxDevice::SetRenderTarget(nullptr);
 		}
@@ -379,12 +379,12 @@ namespace Blueberry
 			GfxDevice::SetGlobalTexture(s_ScreenColorTextureId, color);
 			GfxDevice::Draw(GfxDrawingOperation(StandardMeshes::GetFullscreen(), s_PostProcessingMaterial, 0));
 
-			// Fxaa
+			// FXAA
 			if (!isMsaa)
 			{
 				GfxDevice::SetRenderTarget(output);
 				GfxDevice::SetGlobalTexture(s_SourceTextureId, tonemapping);
-				GfxDevice::Draw(GfxDrawingOperation(StandardMeshes::GetFullscreen(), s_FxaaMaterial, 0));
+				GfxDevice::Draw(GfxDrawingOperation(StandardMeshes::GetFullscreen(), s_FXAAMaterial, 0));
 			}
 
 			GfxDevice::SetRenderTarget(nullptr);

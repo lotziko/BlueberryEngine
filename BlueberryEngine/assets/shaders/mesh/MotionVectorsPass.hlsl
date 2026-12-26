@@ -63,7 +63,8 @@ float3 MeshFragment(Varyings input) : SV_Target
 	float2 uv = float2(positionCS.x / positionCS.w * 0.5f + 0.5f, 0.5f - positionCS.y / positionCS.w * 0.5f);
 	float2 previousUV = float2(previousPositionCS.x / previousPositionCS.w * 0.5f + 0.5f, 0.5f - previousPositionCS.y / previousPositionCS.w * 0.5f);
 	float viewZ = mul(VIEW_MATRIX, float4(input.positionWS, 1.0f)).z;
-	float previousViewZ = previousPositionCS.w;	// Perspective only
+	float3 previousNDC = previousPositionCS.xyz / previousPositionCS.w;
+	float previousViewZ = TransformClipToView(previousNDC).z;
 
 	return float3(previousUV - uv, previousViewZ - viewZ);
 }

@@ -181,7 +181,7 @@ namespace Blueberry
 			constants.mainLightHasFog = mainLight->IsCastingFog();
 			for (uint8_t i = 0; i < LightHelper::GetSliceCount(light->GetType()); ++i)
 			{
-				constants.mainWorldToShadow[i] = GfxDevice::GetGPUMatrix(light->m_AtlasWorldToShadow[i]);
+				constants.mainWorldToShadow[i] = light->m_AtlasWorldToShadow[i];
 				constants.mainShadowBounds[i] = light->m_ShadowBounds[i];
 				constants.mainShadowCascades[i] = light->m_ShadowCascades[i];
 			}
@@ -236,7 +236,7 @@ namespace Blueberry
 					for (int i = 0; i < 6; ++i)
 					{
 						ShadowBufferData shadowData;
-						shadowData.worldToShadow = GfxDevice::GetGPUMatrix(light->m_AtlasWorldToShadow[i]);
+						shadowData.worldToShadow = light->m_AtlasWorldToShadow[i];
 						shadowData.shadowBounds = light->m_ShadowBounds[i];
 						s_ShadowDatas[shadowOffset] = shadowData;
 						++shadowOffset;
@@ -259,7 +259,7 @@ namespace Blueberry
 				data.range = light->GetRange();
 				data.directionVS = static_cast<Vector3>(Vector4::Transform(Vector4(data.directionWS.x, data.directionWS.y, data.directionWS.z, 0.0f), view));
 				data.coneOuterAngle = Math::ToRadians(light->GetOuterSpotAngle());
-				data.worldToCookie = hasCookie ? GfxDevice::GetGPUMatrix(light->m_WorldToCookie) : Matrix::Identity;
+				data.worldToCookie = hasCookie ? light->m_WorldToCookie : Matrix::Identity;
 				data.flags = (hasShadow ? 1 : 0) | (hasFog ? 2 : 0) | (hasCookie ? 4 : 0);
 				
 				if (hasShadow)
@@ -267,7 +267,7 @@ namespace Blueberry
 					data.shadowDataOffset = shadowOffset;
 
 					ShadowBufferData shadowData;
-					shadowData.worldToShadow = GfxDevice::GetGPUMatrix(light->m_AtlasWorldToShadow[0]);
+					shadowData.worldToShadow = light->m_AtlasWorldToShadow[0];
 					shadowData.shadowBounds = light->m_ShadowBounds[0];
 					s_ShadowDatas[shadowOffset] = shadowData;
 					++shadowOffset;

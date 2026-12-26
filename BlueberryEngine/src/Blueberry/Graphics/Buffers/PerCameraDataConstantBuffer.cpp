@@ -71,13 +71,13 @@ namespace Blueberry
 
 		if (viewCount == 1)
 		{
-			const Matrix& view = GfxDevice::GetGPUMatrix(camera->GetViewMatrix());
-			const Matrix& projection = GfxDevice::GetGPUMatrix(camera->GetProjectionMatrix());
-			const Matrix& viewProjection = GfxDevice::GetGPUMatrix(camera->GetViewProjectionMatrix());
-			const Matrix& inverseView = GfxDevice::GetGPUMatrix(camera->GetInverseViewMatrix());
-			const Matrix& inverseProjection = GfxDevice::GetGPUMatrix(camera->GetInverseProjectionMatrix());
-			const Matrix& inverseViewProjection = GfxDevice::GetGPUMatrix(camera->GetInverseViewProjectionMatrix());
-			const Matrix& previousViewProjection = GfxDevice::GetGPUMatrix(camera->GetPreviousViewProjectionMatrix());
+			const Matrix& view = camera->GetViewMatrix();
+			const Matrix& projection = camera->GetProjectionMatrix();
+			const Matrix& viewProjection = camera->GetViewProjectionMatrix();
+			const Matrix& inverseView = camera->GetInverseViewMatrix();
+			const Matrix& inverseProjection = camera->GetInverseProjectionMatrix();
+			const Matrix& inverseViewProjection = camera->GetInverseViewProjectionMatrix();
+			const Matrix& previousViewProjection = camera->GetPreviousViewProjectionMatrix();
 			const Vector2& pixelSize = Vector2(static_cast<float>(cameraData.size.x), static_cast<float>(cameraData.size.y));
 			const Vector4& sizeInvSize = Vector4(pixelSize.x, pixelSize.y, 1.0f / pixelSize.x, 1.0f / pixelSize.y);
 			const Vector2& renderTargetPixelSize = Vector2(static_cast<float>(cameraData.renderTargetSize.x), static_cast<float>(cameraData.renderTargetSize.y));
@@ -98,12 +98,12 @@ namespace Blueberry
 		{
 			for (int i = 0; i < viewCount; ++i)
 			{
-				const Matrix& view = GfxDevice::GetGPUMatrix(cameraData.multiviewViewMatrix[i]);
-				const Matrix& projection = GfxDevice::GetGPUMatrix(cameraData.multiviewProjectionMatrix[i]);
-				const Matrix& viewProjection = GfxDevice::GetGPUMatrix(cameraData.multiviewViewMatrix[i] * cameraData.multiviewProjectionMatrix[i]);
-				const Matrix& inverseView = GfxDevice::GetGPUMatrix(cameraData.multiviewViewMatrix[i].Invert());
-				const Matrix& inverseProjection = GfxDevice::GetGPUMatrix(cameraData.multiviewProjectionMatrix[i].Invert());
-				const Matrix& inverseViewProjection = GfxDevice::GetGPUMatrix((cameraData.multiviewViewMatrix[i] * cameraData.multiviewProjectionMatrix[i]).Invert());
+				const Matrix& view = cameraData.multiviewViewMatrix[i];
+				const Matrix& projection = cameraData.multiviewProjectionMatrix[i];
+				const Matrix& viewProjection = cameraData.multiviewViewMatrix[i] * cameraData.multiviewProjectionMatrix[i];
+				const Matrix& inverseView = cameraData.multiviewViewMatrix[i].Invert();
+				const Matrix& inverseProjection = cameraData.multiviewProjectionMatrix[i].Invert();
+				const Matrix& inverseViewProjection = (cameraData.multiviewViewMatrix[i] * cameraData.multiviewProjectionMatrix[i]).Invert();
 				const Matrix& previousViewProjection = viewProjection;
 				const Vector2& pixelSize = Vector2(static_cast<float>(cameraData.multiviewViewport.width), static_cast<float>(cameraData.multiviewViewport.height));
 				const Vector4& sizeInvSize = Vector4(pixelSize.x, pixelSize.y, 1.0f / pixelSize.x, 1.0f / pixelSize.y);
@@ -144,7 +144,7 @@ namespace Blueberry
 
 		PerCameraData constants = {};
 		constants.viewCount = { 1, 0, 0, 0 };
-		constants.viewProjectionMatrix[0] = GfxDevice::GetGPUMatrix(viewProjection);
+		constants.viewProjectionMatrix[0] = viewProjection;
 
 		s_ConstantBuffer->SetData(reinterpret_cast<char*>(&constants), sizeof(PerCameraData));
 		GfxDevice::SetGlobalBuffer(s_PerCameraDataId, s_ConstantBuffer);

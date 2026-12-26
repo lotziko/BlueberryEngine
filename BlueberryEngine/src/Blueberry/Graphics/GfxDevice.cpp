@@ -207,11 +207,6 @@ namespace Blueberry
 		s_Instance->DispatchRaysImpl(shader, accelerationStructure, width, height, depth);
 	}
 
-	Matrix GfxDevice::GetGPUMatrix(const Matrix& viewProjection)
-	{
-		return s_Instance->GetGPUMatrixImpl(viewProjection);
-	}
-
 	GfxDevice* GfxDevice::GetInstance()
 	{
 		return s_Instance;
